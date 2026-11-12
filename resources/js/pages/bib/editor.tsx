@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     CheckCircle2,
     DatabaseZap,
@@ -7,6 +7,7 @@ import {
     Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import BibCorrections from '@/components/bib-corrections';
 import ExternalSourceResult from '@/components/external-source-result';
 import AppLayout from '@/layouts/app-layout';
 import { analyzeBibtex } from '@/lib/bibtex-validator';
@@ -174,6 +175,10 @@ export default function BibEditorPage({
         analysis?.external_run ?? null,
     );
     const [externalError, setExternalError] = useState('');
+    const [correctionHistoryId, setCorrectionHistoryId] = useState<
+        number | undefined
+    >(checkHistory?.id ?? analysis?.check_id);
+    const originalContentRef = useRef(analysis?.raw_content ?? '');
     const [snapshotChanged, setSnapshotChanged] = useState(false);
     const uploadForm = useForm({
         bib_file: null as File | null,
@@ -189,7 +194,9 @@ export default function BibEditorPage({
 
     useEffect(() => {
         setExternalRun(analysis?.external_run ?? null);
-    }, [analysis]);
+        setCorrectionHistoryId(checkHistory?.id ?? analysis?.check_id);
+        originalContentRef.current = analysis?.raw_content ?? '';
+    }, [analysis, checkHistory?.id]);
 
     useEffect(() => {
         if (externalRun?.analysis)
@@ -250,6 +257,7 @@ export default function BibEditorPage({
                 updateForm.data,
             );
             setExternalRun(run);
+            setCorrectionHistoryId(run.analysis?.check_id);
             if (run.analysis?.raw_content === contentRef.current) {
                 setLiveAnalysis(run.analysis);
                 setLiveErrors(run.analysis.errors);
@@ -412,6 +420,17 @@ export default function BibEditorPage({
         runLocalAnalysis(value);
     };
 
+    const downloadText = (text: string, suffix: string) => {
+        const url = URL.createObjectURL(
+            new Blob([text], { type: 'application/x-bibtex;charset=utf-8' }),
+        );
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `${updateForm.data.original_filename.replace(/\.bib$/i, '')}_${suffix}.bib`;
+        anchor.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+
     const lines = updateForm.data.bib_content.split('\n');
     const highlightedLines = lines.map((line, index) => {
         const lineErrors = errorsByLine[index + 1] ?? [];
@@ -476,6 +495,10 @@ export default function BibEditorPage({
                                                 bib_content: content,
                                                 original_filename: file.name,
                                             });
+                                            originalContentRef.current =
+                                                content;
+                                            setCorrectionHistoryId(undefined);
+                                            setExternalRun(null);
                                             runLocalAnalysis(content);
                                             input.value = '';
                                         };
@@ -539,14 +562,49 @@ export default function BibEditorPage({
                                         Файл: {checkHistory.filename}
                                     </div>
                                 </div>
-                                <Link
-                                    href="/"
-                                    className="inline-flex items-center justify-center rounded-xl bg-foreground px-4 py-2 text-sm font-semibold text-background transition hover:opacity-90"
-                                >
-                                    Новая проверка
-                                </Link>
                             </div>
                         </section>
+                    )}
+
+                    {hasEditorContent && !correctionHistoryId && (
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
+                                onClick={() =>
+                                    downloadText(
+                                        originalContentRef.current ||
+                                            updateForm.data.bib_content,
+                                        'original',
+                                    )
+                                }
+                            >
+                                Скачать исходный текст .bib
+                            </button>
+                            <button
+                                type="button"
+                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
+                                onClick={() =>
+                                    downloadText(
+                                        updateForm.data.bib_content,
+                                        'edited',
+                                    )
+                                }
+                            >
+                                Скачать текст редактора .bib
+                            </button>
+                        </div>
+                    )}
+                    {correctionHistoryId && (
+                        <BibCorrections
+                            key={correctionHistoryId}
+                            historyId={correctionHistoryId}
+                            refreshKey={`${externalRun?.status}:${externalRun?.finished_entries}`}
+                            onUseEdited={(text) => {
+                                updateForm.setData('bib_content', text);
+                                runLocalAnalysis(text);
+                            }}
+                        />
                     )}
 
                     <section className="rounded-3xl border border-border bg-card p-4 shadow-sm">

@@ -159,7 +159,7 @@ class BibFileController extends Controller
         return 'Не соответствует требованиям кафедры: '.implode(', ', $issues).'.';
     }
 
-    private function saveToHistory(string $filename, string $content, array $analysisResults): void
+    private function saveToHistory(string $filename, string $content, array &$analysisResults): void
     {
         $user = Auth::user();
 
@@ -183,7 +183,7 @@ class BibFileController extends Controller
 
         $verdict = $this->generateVerdict($metrics);
 
-        CheckHistory::create([
+        $history = CheckHistory::create([
             'user_id' => $user->id,
             'filename' => $filename,
             'content' => $content,
@@ -195,5 +195,6 @@ class BibFileController extends Controller
             'error_count' => $errorCount,
             'warning_count' => $warningCount,
         ]);
+        $analysisResults['check_id'] = $history->id;
     }
 }

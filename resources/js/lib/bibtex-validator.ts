@@ -55,6 +55,7 @@ export type BibtexEntry = {
 };
 
 export type BibtexAnalysis = {
+    check_id?: number;
     errors: BibtexAnalysisError[];
     entries: Record<string, BibtexEntry>;
     aggregated_metrics: Record<string, number | string>;

@@ -96,6 +96,11 @@ Route::middleware('auth')->group(function () {
         return redirect('/login');
     })->name('profile.guest.login.form');
 
+    Route::get('/check-history/{id}/provenance', [\App\Http\Controllers\BibCorrectionController::class, 'provenance']);
+    Route::get('/check-history/{id}/corrections', [\App\Http\Controllers\BibCorrectionController::class, 'show']);
+    Route::post('/check-history/{id}/corrections', [\App\Http\Controllers\BibCorrectionController::class, 'update']);
+    Route::get('/check-history/{id}/download/{version}', [\App\Http\Controllers\BibCorrectionController::class, 'download']);
+
     // API для истории проверок
     Route::get('/api/check-history', [CheckHistoryController::class, 'index'])->name('check-history.index');
     Route::get('/check-history/{id}', [CheckHistoryController::class, 'show'])->name('check-history.show');

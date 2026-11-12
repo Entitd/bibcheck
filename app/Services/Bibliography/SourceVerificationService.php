@@ -97,7 +97,13 @@ class SourceVerificationService
             try {
                 // $query->$identifier — это $query->doi либо $query->isbn.
                 // Провайдер возвращает ProviderResult: статус, кандидатов и диагностику.
-                $result = $identifier ? $provider->findByIdentifier($identifier, $query->$identifier) : $provider->search($query);
+                $library = app(SourceLibrary::class);
+                $lookupKey = $library->key($name, $query, $identifier);
+                $result = $library->find($lookupKey);
+                if (! $result) {
+                    $result = $identifier ? $provider->findByIdentifier($identifier, $query->$identifier) : $provider->search($query);
+                    $library->remember($lookupKey, $result, (bool) $identifier);
+                }
             } catch (DeferredCheck $e) {
                 // Например, слот базы занят или нужно выдержать паузу между запросами.
                 // В очереди исключение уйдёт в Job, который перенесёт выполнение.
@@ -121,7 +127,9 @@ class SourceVerificationService
             // Результат второго поиска заменяет $result, обе диагностики сохраняются.
             if ($identifier === 'isbn' && $name === 'openlibrary' && $result->status === 'not_found' && $query->title) {
                 try {
-                    $result = $provider->search($query);
+                    $searchKey = $library->key($name, $query, null);
+                    $result = $library->find($searchKey) ?? $provider->search($query);
+                    $library->remember($searchKey, $result, false);
                     $base['provider_checks'][] = $result->diagnostic();
                 } catch (DeferredCheck $e) {
                     $e->requests = $http->requests;
@@ -141,6 +149,7 @@ class SourceVerificationService
             }
             // Кандидаты уже приведены провайдером к общему формату полей.
             foreach ($result->candidates as $candidate) {
+                $candidate['provenance'] = ['provider' => $name, 'fetched_at' => $result->fetchedAt, 'local_library' => $result->cached];
                 // Например, не удалось получить все карточки авторов или изданий.
                 if (($candidate['metadata_complete'] ?? true) === false) {
                     $base['complete'] = false;

@@ -10,6 +10,7 @@ class CheckHistory extends Model
     protected $table = 'check_history';
 
     protected $fillable = [
+        'edited_content', 'corrections', 'correction_revision',
         'user_id',
         'filename',
         'content',
@@ -23,6 +24,8 @@ class CheckHistory extends Model
     ];
 
     protected $casts = [
+        'corrections' => 'array',
+        'correction_revision' => 'integer',
         'stats' => 'array',
         'analysis_data' => 'array',
         'total_entries' => 'integer',

@@ -147,6 +147,7 @@ class ExternalCheckService
             ];
         }
         $analysis['aggregated_metrics'] = array_merge($analysis['aggregated_metrics'], $this->bibtex->calculateApiMetrics($analysis['entries']));
+        $analysis['check_id'] = $run->check_history_id;
         $analysis['external_run'] = ['id' => $run->id, 'status' => $run->status, 'finished_entries' => $run->finished_entries, 'total_entries' => $run->total_entries];
 
         return ['id' => $run->id, 'status' => $run->status, 'content_hash' => $run->content_hash,
