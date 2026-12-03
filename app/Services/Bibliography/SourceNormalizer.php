@@ -78,7 +78,12 @@ class SourceNormalizer
 
     public function year(string|int|null $value): ?int
     {
-        return preg_match('/\b(\d{4})\b/', (string) $value, $match) ? (int) $match[1] : null;
+        $value = trim((string) $value);
+        if (preg_match('/\A[0-9]+\z/', $value)) {
+            return (int) $value ?: null;
+        }
+
+        return preg_match('/\b(\d{4})\b/', $value, $match) ? (int) $match[1] : null;
     }
 
     public function authors(string $value): array

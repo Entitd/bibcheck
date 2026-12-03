@@ -1,5 +1,5 @@
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react';
-import { Check, History, RotateCcw, WandSparkles, X } from 'lucide-react';
+import { Check, RotateCcw, WandSparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -301,26 +301,35 @@ export function CorrectionsToolbar({
     state,
     editorContent,
     entryKey,
-    showEntryForm,
+    recordKeys,
+    onSelectEntry,
     onUseEdited,
 }: {
     historyId: number;
     state: CorrectionState;
     editorContent: string;
     entryKey?: string;
-    showEntryForm: boolean;
+    recordKeys?: string[];
+    onSelectEntry?: (key: string) => void;
     onUseEdited: (text: string) => void;
 }) {
     const { data, busy, error, decisionStatus, load, change } = state;
     const [entryChoice, setEntryChoice] = useState('');
     const [replacement, setReplacement] = useState<string | null>(null);
     const openResultRef = useRef<HTMLButtonElement>(null);
-    const entryKeys = Object.keys(data?.entries ?? {});
-    const activeEntry = entryKeys.includes(entryChoice)
-        ? entryChoice
-        : entryKey && entryKeys.includes(entryKey)
-          ? entryKey
-          : entryKeys[0];
+    const entryKeys = Object.keys(data?.entries ?? {}).filter(
+        (key) => !recordKeys || recordKeys.includes(key),
+    );
+    const preferredEntry =
+        !onSelectEntry && entryKeys.includes(entryChoice)
+            ? entryChoice
+            : entryKey;
+    const activeEntry =
+        preferredEntry && entryKeys.includes(preferredEntry)
+            ? preferredEntry
+            : onSelectEntry
+              ? undefined
+              : entryKeys[0];
     const correction = activeEntry
         ? getRecordCorrections(state, activeEntry)
         : undefined;
@@ -334,8 +343,8 @@ export function CorrectionsToolbar({
                     variant="ghost"
                     size="sm"
                 >
-                    {showEntryForm ? <History /> : <WandSparkles />}
-                    {showEntryForm ? 'Версии .bib' : 'Исправления'}
+                    <WandSparkles />
+                    Исправления
                 </PopoverButton>
                 <PopoverPanel
                     anchor="bottom end"
@@ -366,19 +375,26 @@ export function CorrectionsToolbar({
                             Загрузка…
                         </p>
                     )}
-                    {!showEntryForm &&
-                        data &&
-                        (correction ? (
+                    {data &&
+                        (entryKeys.length ? (
                             <div className="space-y-3">
                                 <label className="grid gap-1.5 text-sm font-medium">
                                     Запись
                                     <select
                                         className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-sm"
-                                        value={activeEntry}
-                                        onChange={(event) =>
-                                            setEntryChoice(event.target.value)
-                                        }
+                                        value={activeEntry ?? ''}
+                                        onChange={(event) => {
+                                            const key = event.target.value;
+                                            if (onSelectEntry)
+                                                onSelectEntry(key);
+                                            else setEntryChoice(key);
+                                        }}
                                     >
+                                        {!activeEntry && (
+                                            <option value="" disabled>
+                                                Выберите запись
+                                            </option>
+                                        )}
                                         {entryKeys.map((key) => (
                                             <option key={key} value={key}>
                                                 {key}
@@ -386,28 +402,42 @@ export function CorrectionsToolbar({
                                         ))}
                                     </select>
                                 </label>
-                                <CorrectionSource correction={correction} />
-                                {Object.keys(correction.suggestions).map(
-                                    (field) => (
-                                        <div key={field} className="space-y-1">
-                                            <span className="font-mono text-xs font-medium">
-                                                {field}
-                                            </span>
-                                            <FieldCorrection
-                                                correction={correction}
-                                                field={field}
-                                                showBefore
-                                            />
-                                        </div>
-                                    ),
-                                )}
-                                {correction.selected !== undefined &&
-                                    !Object.keys(correction.suggestions)
-                                        .length && (
-                                        <p className="text-sm text-muted-foreground">
-                                            Поля совпадают.
-                                        </p>
-                                    )}
+                                {correction ? (
+                                    <>
+                                        <CorrectionSource
+                                            correction={correction}
+                                        />
+                                        {Object.keys(
+                                            correction.suggestions,
+                                        ).map((field) => (
+                                            <div
+                                                key={field}
+                                                className="space-y-1"
+                                            >
+                                                <span className="font-mono text-xs font-medium">
+                                                    {field}
+                                                </span>
+                                                <FieldCorrection
+                                                    correction={correction}
+                                                    field={field}
+                                                    showBefore
+                                                />
+                                            </div>
+                                        ))}
+                                        {correction.selected !== undefined &&
+                                            !Object.keys(correction.suggestions)
+                                                .length && (
+                                                <p className="text-sm text-muted-foreground">
+                                                    Поля совпадают.
+                                                </p>
+                                            )}
+                                    </>
+                                ) : entryKey ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        Для выбранной записи предложений пока
+                                        нет.
+                                    </p>
+                                ) : null}
                             </div>
                         ) : (
                             <p className="text-sm text-muted-foreground">

@@ -10,7 +10,7 @@ type Props = {
 
 export default function BibEntryCards({ records, selected, onSelect }: Props) {
     return (
-        <div className="flex min-h-0 min-w-0 shrink-0 flex-col border-b bg-muted/25 p-3 min-[1500px]:border-r min-[1500px]:border-b-0">
+        <div className="flex min-h-0 min-w-0 shrink-0 flex-col border-b bg-muted/25 p-2 min-[1500px]:border-r min-[1500px]:border-b-0">
             <Button
                 variant="outline"
                 size="sm"
@@ -24,7 +24,7 @@ export default function BibEntryCards({ records, selected, onSelect }: Props) {
             {records.length > 0 && (
                 <ul
                     aria-label="Записи BibTeX"
-                    className="mt-2 flex gap-2 overflow-auto p-0.5 min-[1500px]:min-h-0 min-[1500px]:flex-col"
+                    className="mt-1.5 flex gap-1.5 overflow-auto p-0.5 min-[1500px]:min-h-0 min-[1500px]:flex-col"
                 >
                     {records.map((record, index) => {
                         const title = record.fields.find(
@@ -40,7 +40,7 @@ export default function BibEntryCards({ records, selected, onSelect }: Props) {
                                     type="button"
                                     aria-pressed={selected === index}
                                     title={title || record.key}
-                                    className="flex w-full items-start gap-2 rounded-md border border-transparent px-2 py-2 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-border aria-pressed:bg-secondary"
+                                    className="flex w-full items-start gap-2 rounded-md border border-transparent px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-border aria-pressed:bg-secondary"
                                     onClick={() => onSelect(index)}
                                 >
                                     <FileText className="mt-0.5 size-4 shrink-0 text-primary" />

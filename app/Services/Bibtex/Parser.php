@@ -340,6 +340,11 @@ class Parser
             }
 
             $cleanValue = $this->sanitizeFieldValue($rawValue);
+            if ($message = FieldValidator::error($fieldName, $cleanValue)) {
+                $error = $this->makeSyntaxError($buffer, $lineMap, $defaultLine, $fieldOffset, $message, strlen($fieldName));
+                $error['severity'] = 'error';
+                $errors[] = $error;
+            }
             $foundFields[$fieldName] = true;
             $foundFieldsValues[$fieldName] = $cleanValue;
 

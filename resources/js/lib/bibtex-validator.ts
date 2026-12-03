@@ -1,3 +1,5 @@
+import { bibtexFieldError } from '@/lib/bibtex-fields';
+
 export type BibtexSeverity = 'error' | 'warning' | 'syntax' | 'info';
 
 export type BibtexAnalysisError = {
@@ -497,6 +499,20 @@ function processFields(buffer: string, lineMap: number[], defaultLine: number) {
         }
 
         fields[fieldName] = sanitizeFieldValue(valueResult.value);
+        const fieldError = bibtexFieldError(fieldName, fields[fieldName]);
+        if (fieldError) {
+            errors.push({
+                ...makeSyntaxError(
+                    buffer,
+                    lineMap,
+                    defaultLine,
+                    fieldOffset,
+                    fieldError,
+                    fieldName.length,
+                ),
+                severity: 'error',
+            });
+        }
 
         const separatorPosition = skipWhitespace(buffer, position);
         const separator = buffer[separatorPosition];
@@ -731,11 +747,12 @@ function calculateMetrics(entries: ParsedEntry[]) {
             ['article', 'inproceedings', 'incollection'].includes(entry.type),
         ).length,
         Literature21Century: entries.filter((entry) => {
-            const year = Number(
-                String(entry.fields.year ?? '').replace(/[^0-9]/g, ''),
+            const year = entry.fields.year;
+            return (
+                year !== undefined &&
+                !bibtexFieldError('year', year) &&
+                Number(year) >= 2001
             );
-
-            return Number.isFinite(year) && year >= 2001;
         }).length,
     };
 }

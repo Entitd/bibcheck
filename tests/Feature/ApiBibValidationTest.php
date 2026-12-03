@@ -76,6 +76,76 @@ test('gost checks use the required fields saved by an administrator', function (
     ])->assertOk()->assertJsonCount(0, 'data.errors');
 });
 
+test('volume accepts only digits and reports its line in invalid entries', function (string $volume, bool $valid) {
+    $text = str_replace('volume = {1}', 'volume = {'.$volume.'}', validArticleBib());
+
+    $response = $this->postJson('/api/bib/check-gost', ['text' => $text])->assertOk();
+    $errors = collect($response->json('data.errors'))
+        ->filter(fn ($error) => str_contains($error['message'], '«Том» (volume)'))
+        ->values();
+
+    expect($errors)->toHaveCount($valid ? 0 : 1);
+    if (! $valid) {
+        expect($errors[0])->toMatchArray(['severity' => 'error', 'line' => 7]);
+    }
+})->with([
+    ['0042', true],
+    ['IV', false],
+    ['1-2', false],
+    ['2.5', false],
+    ['', false],
+]);
+
+test('bibliography fields validate formats without rejecting legitimate text', function (string $field, string $value, bool $valid) {
+    $text = "@misc{example,\n  $field = {{$value}}\n}";
+    $response = $this->postJson('/api/bib/check-gost', ['text' => $text])->assertOk();
+    $formatErrors = collect($response->json('data.errors'))->where('line', 2)->where('severity', 'error');
+
+    expect($formatErrors)->toHaveCount($valid ? 0 : 1);
+})->with([
+    ['year', '2024', true],
+    ['year', 'twenty', false],
+    ['month', 'jan', true],
+    ['month', '13', false],
+    ['date', '2024-06/2024-07', true],
+    ['date', '2024-02-29', true],
+    ['date', '2023-02-29', false],
+    ['urldate', '2024-06', false],
+    ['urldate', '2024-06-11', true],
+    ['pagetotal', '256', true],
+    ['pagetotal', '0', false],
+    ['pages', 'S1–S5, xii, e123', true],
+    ['pages', 'first to last', false],
+    ['url', 'https://пример.рф:443/статья?q=1', true],
+    ['url', 'https://', false],
+    ['doi', 'https://doi.org/10.1000/example', true],
+    ['doi', '10.1000', false],
+    ['isbn', '978-0-14-032872-1', true],
+    ['isbn', '978-0-14-032872-2', false],
+    ['issn', '2049-3630', true],
+    ['issn', '2049-3631', false],
+    ['number', 'S1', true],
+    ['author', '{Research and Development Group}', true],
+    ['title', 'Модели {LaTeX}: теория и практика', true],
+    ['title', '   ', false],
+    ['localfield', 'Произвольное значение', true],
+]);
+
+test('years before 1000 and the current year are valid but future years do not count', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2030-10-12'));
+
+    foreach ([900 => true, 2030 => true, 2031 => false, 0 => false, -1 => false] as $year => $valid) {
+        $text = str_replace('year = {2020}', "year = {{$year}}", validArticleBib());
+        $response = $this->postJson('/api/bib/check-gost', ['text' => $text])->assertOk()
+            ->assertJsonPath('data.aggregated_metrics.Literature21Century', (int) ($valid && $year >= 2001));
+        $errors = collect($response->json('data.errors'))
+            ->filter(fn ($error) => str_contains($error['message'], '«Год» (year)'));
+        expect($errors)->toHaveCount($valid ? 0 : 1);
+    }
+
+    expect(app(\App\Services\Bibliography\SourceNormalizer::class)->year('900'))->toBe(900);
+});
+
 test('it checks bibtex content against department requirements', function () {
     CourseRequirement::create([
         'course_number' => 1,

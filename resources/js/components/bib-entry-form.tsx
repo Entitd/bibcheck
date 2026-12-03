@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import type { ChangeEvent } from 'react';
+import { useId, useState } from 'react';
 import {
     CorrectionSource,
     FieldCorrection,
@@ -7,6 +8,7 @@ import {
 import type { RecordCorrections } from '@/components/bib-corrections';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { bibtexFieldError, bibtexFieldRule } from '@/lib/bibtex-fields';
 import type { BibtexRecord, BibtexRecordDraft } from '@/lib/bibtex-records';
 import type { BibtexTypeTemplate } from '@/lib/bibtex-validator';
 
@@ -21,25 +23,52 @@ const typeLabels: Record<string, string> = {
     thesis: 'Диссертация',
 };
 
-const fieldLabels: Record<string, string> = {
-    address: 'Место издания',
-    author: 'Автор',
-    booktitle: 'Название книги или сборника',
-    editor: 'Редактор издания',
-    institution: 'Учреждение',
-    journal: 'Журнал',
-    number: 'Номер',
-    organization: 'Организация',
-    pages: 'Страницы',
-    pagetotal: 'Количество страниц',
-    publisher: 'Издательство',
-    title: 'Название',
-    type: 'Вид работы',
-    url: 'Ссылка',
-    urldate: 'Дата обращения',
-    volume: 'Том',
-    year: 'Год',
-};
+const fieldOrder = [
+    'title',
+    'subtitle',
+    'author',
+    'editor',
+    'translator',
+    'year',
+    'month',
+    'date',
+    'origdate',
+    'journaltitle',
+    'journal',
+    'booktitle',
+    'eventtitle',
+    'eventdate',
+    'series',
+    'volume',
+    'number',
+    'edition',
+    'chapter',
+    'pages',
+    'pagetotal',
+    'type',
+    'version',
+    'publisher',
+    'institution',
+    'school',
+    'organization',
+    'location',
+    'address',
+    'howpublished',
+    'language',
+    'langid',
+    'hyphenation',
+    'doi',
+    'isbn',
+    'issn',
+    'eprinttype',
+    'eprint',
+    'url',
+    'urldate',
+    'keywords',
+    'note',
+];
+
+const fieldPriority = new Map(fieldOrder.map((field, index) => [field, index]));
 
 type Props = {
     bibtexTypes: BibtexTypeTemplate[];
@@ -60,6 +89,7 @@ export default function BibEntryForm({
     onSave,
     onDelete,
 }: Props) {
+    const fieldId = useId();
     const rules = new Map(
         bibtexTypes.map(({ name, fields }) => [
             name.trim().toLowerCase(),
@@ -82,11 +112,19 @@ export default function BibEntryForm({
     };
     const requiredFields = new Set(rules.get(draft.type));
     const suggestedFields = Object.keys(correction?.suggestions ?? {});
-    const visibleFields = new Set([
-        ...requiredFields,
-        ...(record?.fields.map(({ name }) => name) ?? []),
-        ...suggestedFields,
-    ]);
+    const fieldsFor = (type: string) =>
+        [
+            ...new Set([
+                ...(rules.get(type) ?? []),
+                ...(record?.fields.map(({ name }) => name) ?? []),
+                ...suggestedFields,
+            ]),
+        ].sort(
+            (left, right) =>
+                (fieldPriority.get(left) ?? fieldOrder.length) -
+                (fieldPriority.get(right) ?? fieldOrder.length),
+        );
+    const visibleFields = fieldsFor(draft.type);
 
     const applyDraft = (next: BibtexRecordDraft) => {
         const key = record ? next.key : next.key.trim();
@@ -98,16 +136,28 @@ export default function BibEntryForm({
             return 'Заполните все обязательные поля.';
         }
 
-        const fields = new Set([
-            ...required,
-            ...(record?.fields.map(({ name }) => name) ?? []),
-            ...suggestedFields,
-        ]);
-        const values = Object.fromEntries(
-            [...fields]
-                .filter((field) => Object.hasOwn(next.values, field))
-                .map((field) => [field, next.values[field]]),
+        const previous = new Map(
+            record?.fields.map(({ name, value }) => [name, value]),
         );
+        const values: Record<string, string> = Object.create(null);
+        for (const field of fieldsFor(next.type)) {
+            if (!Object.hasOwn(next.values, field)) continue;
+
+            const value = next.values[field];
+            if (
+                !value.trim() &&
+                !required.includes(field) &&
+                !previous.has(field)
+            )
+                continue;
+
+            if (previous.get(field) !== value) {
+                const error = bibtexFieldError(field, value);
+                if (error) return error;
+            }
+
+            values[field] = value;
+        }
         return onSave({ ...next, key, values });
     };
 
@@ -151,7 +201,7 @@ export default function BibEntryForm({
 
     return (
         <form
-            className="space-y-5 p-4 sm:p-5"
+            className="space-y-3 p-3 sm:px-4"
             onSubmit={(event) => {
                 event.preventDefault();
                 if (record) return;
@@ -164,10 +214,10 @@ export default function BibEntryForm({
             }}
         >
             <div>
-                <h2 className="text-lg font-semibold">
+                <h2 className="text-base font-semibold">
                     {record ? 'Редактирование записи' : 'Новая запись'}
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                     {record
                         ? 'Правки полей применяются к коду BibTeX сразу.'
                         : 'Поля со звёздочкой обязательны.'}
@@ -179,7 +229,7 @@ export default function BibEntryForm({
                     {correctionStatus}
                 </p>
             )}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
                 <label className="grid gap-1.5 text-sm font-medium">
                     Тип записи
                     <select
@@ -212,48 +262,93 @@ export default function BibEntryForm({
                     />
                 </label>
             </div>
-            <div className="grid gap-4 border-t pt-5 sm:grid-cols-2">
-                {[...visibleFields].map((field) => (
-                    <div
-                        key={field}
-                        className={`grid min-w-0 content-start gap-1.5 ${field === 'title' ? 'sm:col-span-2' : ''}`}
-                    >
-                        <label className="grid gap-1.5 text-sm font-medium">
-                            <span>
-                                {Object.hasOwn(fieldLabels, field)
-                                    ? `${fieldLabels[field]} (${field})`
-                                    : field}
-                                {requiredFields.has(field) && ' *'}
-                            </span>
-                            <textarea
-                                rows={field === 'title' ? 2 : 1}
-                                required={requiredFields.has(field)}
-                                value={
-                                    Object.hasOwn(draft.values, field)
-                                        ? draft.values[field]
-                                        : ''
-                                }
-                                onChange={(event) => {
-                                    updateDraft({
-                                        values: {
-                                            ...draft.values,
-                                            [field]: event.target.value,
-                                        },
-                                    });
-                                }}
-                                className="min-h-9 w-full resize-y rounded-md border border-input bg-background px-3 py-1.5 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
-                            />
-                        </label>
-                        {correction && (
-                            <FieldCorrection
-                                correction={correction}
-                                field={field}
-                            />
-                        )}
-                    </div>
-                ))}
+            <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+                {visibleFields.map((field) => {
+                    const rule = bibtexFieldRule(field);
+                    const value = Object.hasOwn(draft.values, field)
+                        ? draft.values[field]
+                        : '';
+                    const required = requiredFields.has(field);
+                    const error =
+                        Object.hasOwn(draft.values, field) &&
+                        (value !== '' ||
+                            required ||
+                            record?.fields.some(({ name }) => name === field))
+                            ? bibtexFieldError(field, value)
+                            : undefined;
+                    const description = error ?? rule?.hint;
+                    const descriptionId = `${fieldId}-${field}`;
+                    const inputProps = {
+                        required,
+                        value,
+                        placeholder: rule?.example,
+                        'aria-invalid': Boolean(error),
+                        'aria-describedby': description
+                            ? descriptionId
+                            : undefined,
+                        onChange: (
+                            event: ChangeEvent<
+                                HTMLInputElement | HTMLTextAreaElement
+                            >,
+                        ) => {
+                            const nextValue = event.target.value;
+                            if (rule?.digits && /[^0-9]/.test(nextValue))
+                                return;
+                            updateDraft({
+                                values: { ...draft.values, [field]: nextValue },
+                            });
+                        },
+                    };
+
+                    return (
+                        <div
+                            key={field}
+                            className={`grid min-w-0 content-start gap-1.5 ${field === 'title' ? 'sm:col-span-2' : ''}`}
+                        >
+                            <label className="grid gap-1.5 text-sm font-medium">
+                                <span>
+                                    {rule ? `${rule.label} (${field})` : field}
+                                    {required && ' *'}
+                                </span>
+                                {rule?.pattern || rule?.format ? (
+                                    <Input
+                                        {...inputProps}
+                                        type="text"
+                                        inputMode={
+                                            rule.digits
+                                                ? 'numeric'
+                                                : field === 'url'
+                                                  ? 'url'
+                                                  : undefined
+                                        }
+                                    />
+                                ) : (
+                                    <textarea
+                                        {...inputProps}
+                                        rows={field === 'title' ? 2 : 1}
+                                        className="min-h-9 w-full resize-y rounded-md border border-input bg-background px-3 py-1.5 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm"
+                                    />
+                                )}
+                            </label>
+                            {description && (
+                                <span
+                                    id={descriptionId}
+                                    className={`text-xs ${error ? 'text-destructive' : 'text-muted-foreground'}`}
+                                >
+                                    {description}
+                                </span>
+                            )}
+                            {correction && (
+                                <FieldCorrection
+                                    correction={correction}
+                                    field={field}
+                                />
+                            )}
+                        </div>
+                    );
+                })}
             </div>
-            <div className="border-t pt-4">
+            <div className="border-t pt-3">
                 {!record && (
                     <Button type="submit">
                         <Plus />

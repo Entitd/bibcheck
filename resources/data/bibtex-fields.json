@@ -1,0 +1,127 @@
+{
+    "address": { "label": "Место издания" },
+    "author": {
+        "label": "Авторы",
+        "hint": "Разделяйте авторов словом and",
+        "example": "Иванов, И. И. and Петрова, А. С."
+    },
+    "booktitle": { "label": "Название книги или сборника" },
+    "chapter": { "label": "Глава" },
+    "date": {
+        "label": "Дата публикации",
+        "format": "date",
+        "hint": "ГГГГ, ГГГГ-ММ, ГГГГ-ММ-ДД или интервал через /",
+        "example": "2024-06"
+    },
+    "doi": {
+        "label": "DOI",
+        "pattern": "(?:(?:doi:\\s*|https?://(?:dx\\.)?doi\\.org/))?10\\.[0-9]{4,9}/[^\\s]+",
+        "hint": "Введите DOI или ссылку на doi.org",
+        "example": "10.1000/example"
+    },
+    "edition": { "label": "Издание" },
+    "editor": {
+        "label": "Редакторы",
+        "hint": "Разделяйте редакторов словом and",
+        "example": "Иванов, И. И. and Петрова, А. С."
+    },
+    "eventdate": {
+        "label": "Дата мероприятия",
+        "format": "date",
+        "hint": "ГГГГ, ГГГГ-ММ, ГГГГ-ММ-ДД или интервал через /",
+        "example": "2024-06-11/2024-06-14"
+    },
+    "eventtitle": { "label": "Название мероприятия" },
+    "eprint": { "label": "Идентификатор электронной публикации" },
+    "eprinttype": { "label": "Архив электронной публикации" },
+    "howpublished": { "label": "Способ публикации" },
+    "hyphenation": { "label": "Язык переносов", "example": "russian" },
+    "institution": { "label": "Учреждение" },
+    "isbn": {
+        "label": "ISBN",
+        "format": "isbn",
+        "hint": "ISBN-10 или ISBN-13 с корректной контрольной цифрой",
+        "example": "978-0-14-032872-1"
+    },
+    "issn": {
+        "label": "ISSN",
+        "format": "issn",
+        "hint": "Восемь знаков с корректной контрольной цифрой",
+        "example": "2049-3630"
+    },
+    "journal": { "label": "Журнал" },
+    "journaltitle": { "label": "Название журнала" },
+    "keywords": { "label": "Ключевые слова", "example": "данные, статистика" },
+    "language": { "label": "Язык публикации", "example": "russian" },
+    "langid": { "label": "Код языка", "example": "russian" },
+    "location": { "label": "Место издания" },
+    "month": {
+        "label": "Месяц",
+        "pattern": "(?:0?[1-9]|1[0-2]|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)",
+        "hint": "Число от 1 до 12 или обозначение BibTeX от jan до dec",
+        "example": "jun"
+    },
+    "note": { "label": "Примечание" },
+    "number": {
+        "label": "Номер",
+        "hint": "Укажите номер в том виде, в каком он указан в источнике",
+        "example": "2"
+    },
+    "organization": { "label": "Организация" },
+    "origdate": {
+        "label": "Дата первого издания",
+        "format": "date",
+        "hint": "ГГГГ, ГГГГ-ММ, ГГГГ-ММ-ДД или интервал через /",
+        "example": "1980"
+    },
+    "pages": {
+        "label": "Страницы",
+        "pattern": "(?:[A-Za-z]*[0-9]+[A-Za-z]*|[ivxlcdm]+)(?:\\s*[-–—]{1,2}\\s*(?:[A-Za-z]*[0-9]+[A-Za-z]*|[ivxlcdm]+))?(?:\\s*,\\s*(?:[A-Za-z]*[0-9]+[A-Za-z]*|[ivxlcdm]+)(?:\\s*[-–—]{1,2}\\s*(?:[A-Za-z]*[0-9]+[A-Za-z]*|[ivxlcdm]+))?)*",
+        "hint": "Страница, диапазон или список через запятую",
+        "example": "12--19, 25"
+    },
+    "pagetotal": {
+        "label": "Количество страниц",
+        "pattern": "[0-9]*[1-9][0-9]*",
+        "digits": true,
+        "hint": "Целое число больше нуля",
+        "example": "256"
+    },
+    "publisher": { "label": "Издательство" },
+    "school": { "label": "Учебное заведение" },
+    "series": { "label": "Серия" },
+    "subtitle": { "label": "Подзаголовок" },
+    "title": { "label": "Название" },
+    "translator": {
+        "label": "Переводчики",
+        "hint": "Разделяйте переводчиков словом and"
+    },
+    "type": { "label": "Вид работы" },
+    "url": {
+        "label": "Ссылка",
+        "pattern": "https?://(?:\\[[0-9a-f:.]+\\]|[\\p{L}\\p{N}](?:[\\p{L}\\p{N}.-]*[\\p{L}\\p{N}])?)(?::[0-9]{1,5})?(?:[/?#][^\\s<>]*)?",
+        "hint": "Полный адрес с http:// или https://",
+        "example": "https://example.org/article"
+    },
+    "urldate": {
+        "label": "Дата обращения",
+        "format": "day",
+        "hint": "Календарная дата в формате ГГГГ-ММ-ДД",
+        "example": "2024-06-11"
+    },
+    "version": { "label": "Версия" },
+    "volume": {
+        "label": "Том",
+        "pattern": "[0-9]+",
+        "digits": true,
+        "hint": "Только цифры от 0 до 9",
+        "example": "12"
+    },
+    "year": {
+        "label": "Год",
+        "format": "year",
+        "digits": true,
+        "hint": "целое число до текущего года",
+        "example": "900"
+    }
+}

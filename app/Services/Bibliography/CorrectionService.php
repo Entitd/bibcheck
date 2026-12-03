@@ -4,6 +4,7 @@ namespace App\Services\Bibliography;
 
 use App\Models\CheckHistory;
 use App\Models\ExternalCheckRun;
+use App\Services\Bibtex\FieldValidator;
 use Illuminate\Validation\ValidationException;
 
 class CorrectionService
@@ -28,7 +29,7 @@ class CorrectionService
                 $candidate['suggestions'] = [];
                 foreach ($this->fields($candidate['data'], $entry['type']) as $field => $value) {
                     $before = $entry['fields'][$field] ?? '';
-                    if ($value !== '' && $value !== $before) {
+                    if ($value !== $before && FieldValidator::error($field, $value) === null) {
                         $candidate['suggestions'][$field] = ['before' => $before, 'after' => $value];
                     }
                 }

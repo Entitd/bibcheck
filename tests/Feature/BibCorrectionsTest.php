@@ -43,6 +43,25 @@ test('candidate selection, field decisions, downloads and undo persist without c
     $this->postJson($url, ['revision' => 3, 'action' => 'undo', 'entry' => 'cap', 'field' => 'title'])->assertOk()->assertJsonPath('data.edited', $history->content);
 });
 
+test('external suggestions must pass the same field rules as the editor', function () {
+    $this->actingAs(User::factory()->create());
+    $history = correctionHistory();
+    $analysis = $history->analysis_data;
+    $analysis['entries']['cap']['api_check']['candidates'][0]['data'] += [
+        'volume' => 'IV',
+        'doi' => 'not-a-doi',
+        'pages' => 'S1--S3',
+        'issue' => 'S2',
+    ];
+    $history->update(['analysis_data' => $analysis]);
+
+    $response = $this->getJson("/check-history/{$history->id}/corrections")->assertOk()
+        ->assertJsonPath('data.entries.cap.0.suggestions.pages.after', 'S1--S3')
+        ->assertJsonPath('data.entries.cap.0.suggestions.number.after', 'S2');
+    $suggestions = $response->json('data.entries.cap.0.suggestions');
+    expect($suggestions)->not->toHaveKey('volume')->not->toHaveKey('doi');
+});
+
 test('switching candidates and resetting roll back accepted changes and stale revisions fail', function () {
     $this->actingAs(User::factory()->create());
     $history = correctionHistory();

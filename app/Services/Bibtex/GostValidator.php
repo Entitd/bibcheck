@@ -197,8 +197,8 @@ class GostValidator
                 $stats['numberOfCurrentScientificPeriodicals']++;
             }
 
-            if (isset($entry->fields['year'])) {
-                $year = (int)preg_replace('/[^0-9]/', '', $entry->fields['year']);
+            if (isset($entry->fields['year']) && FieldValidator::error('year', $entry->fields['year']) === null) {
+                $year = (int) $entry->fields['year'];
                 if ($year >= 2001) {
                     $stats['Literature21Century']++;
                 }
