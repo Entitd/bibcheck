@@ -60,13 +60,13 @@ export default function ProfileShow({ user }: ProfileProps) {
 
             <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 md:p-6">
                 {flash?.success && (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                    <div className="rounded-2xl border status-success px-4 py-3 text-sm">
                         {flash.success}
                     </div>
                 )}
 
                 {flash?.error && (
-                    <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    <div className="rounded-2xl border status-error px-4 py-3 text-sm">
                         {flash.error}
                     </div>
                 )}
@@ -111,13 +111,13 @@ export default function ProfileShow({ user }: ProfileProps) {
                 </section>
 
                 {user.is_guest && user.guest_session && (
-                    <section className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
+                    <section className="rounded-2xl border status-warning px-5 py-4">
                         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                             <div>
-                                <div className="text-sm font-semibold text-amber-950">
+                                <div className="text-sm font-semibold">
                                     Гостевая сессия активна
                                 </div>
-                                <div className="mt-1 text-sm text-amber-900">
+                                <div className="mt-1 text-sm">
                                     До окончания осталось:{' '}
                                     {user.guest_session.remaining_formatted}.
                                     {user.guest_session.is_expiring_soon &&
@@ -131,7 +131,7 @@ export default function ProfileShow({ user }: ProfileProps) {
                                     onClick={() =>
                                         nameForm.post('/profile/guest/extend')
                                     }
-                                    className="inline-flex items-center justify-center rounded-xl border border-amber-300 bg-white px-4 py-2 text-sm font-semibold text-amber-900 transition hover:bg-amber-100"
+                                    className="inline-flex items-center justify-center rounded-xl border border-input bg-card px-4 py-2 text-sm font-semibold text-card-foreground transition hover:bg-accent"
                                 >
                                     Продлить сессию
                                 </button>
@@ -272,7 +272,7 @@ export default function ProfileShow({ user }: ProfileProps) {
                                                 },
                                             )
                                         }
-                                        className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-70"
+                                        className="inline-flex items-center justify-center rounded-xl border status-error px-4 py-2 text-sm font-semibold transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-70 dark:hover:bg-rose-950/65"
                                     >
                                         Удалить ключ
                                     </button>

@@ -10,11 +10,11 @@ type Props = {
 
 export default function BibEntryCards({ records, selected, onSelect }: Props) {
     return (
-        <div className="min-w-0 border-b bg-muted/25 p-3 min-[1500px]:border-r min-[1500px]:border-b-0">
+        <div className="flex min-h-0 min-w-0 shrink-0 flex-col border-b bg-muted/25 p-3 min-[1500px]:border-r min-[1500px]:border-b-0">
             <Button
                 variant="outline"
                 size="sm"
-                className="w-full justify-start aria-pressed:border-primary aria-pressed:bg-secondary"
+                className="w-full shrink-0 justify-start aria-pressed:border-primary aria-pressed:bg-secondary"
                 aria-pressed={selected === null}
                 onClick={() => onSelect(null)}
             >
@@ -24,7 +24,7 @@ export default function BibEntryCards({ records, selected, onSelect }: Props) {
             {records.length > 0 && (
                 <ul
                     aria-label="Записи BibTeX"
-                    className="mt-2 flex gap-2 overflow-auto p-0.5 min-[1500px]:max-h-96 min-[1500px]:flex-col"
+                    className="mt-2 flex gap-2 overflow-auto p-0.5 min-[1500px]:min-h-0 min-[1500px]:flex-col"
                 >
                     {records.map((record, index) => {
                         const title = record.fields.find(

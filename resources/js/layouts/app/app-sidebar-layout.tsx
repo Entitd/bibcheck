@@ -22,7 +22,14 @@ export default function AppSidebarLayout({
                 editorActions={editorActions}
                 onOpenHelp={isBibEditor ? () => setHelpOpen(true) : undefined}
             />
-            <AppContent variant="sidebar" className="overflow-x-hidden">
+            <AppContent
+                variant="sidebar"
+                className={
+                    isBibEditor
+                        ? 'h-dvh min-h-0 min-w-0 overflow-hidden peer-data-[variant=inset]:min-h-0 md:h-[calc(100dvh-(--spacing(4)))]'
+                        : 'overflow-x-hidden'
+                }
+            >
                 {!isBibEditor && (
                     <AppSidebarHeader
                         breadcrumbs={breadcrumbs}

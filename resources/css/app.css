@@ -132,6 +132,18 @@
     --sidebar-ring: #a8a8a8;
 }
 
+@utility status-error {
+    @apply border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-400/25 dark:bg-rose-950/35 dark:text-rose-200;
+}
+
+@utility status-warning {
+    @apply border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-400/25 dark:bg-amber-950/35 dark:text-amber-200;
+}
+
+@utility status-success {
+    @apply border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-400/25 dark:bg-emerald-950/35 dark:text-emerald-200;
+}
+
 @layer base {
     * {
         @apply border-border;
@@ -139,5 +151,38 @@
 
     body {
         @apply bg-background text-foreground;
+    }
+}
+
+@layer components {
+    .bib-workspace {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .bib-code-pane {
+        height: clamp(14rem, 55dvh, 30rem);
+    }
+
+    @media (min-width: 70rem) and (min-height: 34rem) {
+        .bib-workspace {
+            overflow: hidden;
+        }
+
+        .bib-workspace-grid {
+            height: 100%;
+            grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(17rem, 21rem);
+        }
+
+        .bib-code-pane {
+            height: auto;
+            flex: 1;
+        }
+
+        .bib-results {
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-gutter: stable;
+        }
     }
 }

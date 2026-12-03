@@ -39,7 +39,7 @@ export default function ExternalSourceResult({
     const url = safeLink(check?.external_data?.url);
     return (
         <div
-            className={`rounded-2xl border p-4 ${verified ? 'border-emerald-200 bg-emerald-50' : 'border-border bg-card'}`}
+            className={`rounded-2xl border p-4 ${verified ? 'status-success' : 'border-border bg-card'}`}
         >
             <div className="text-sm font-semibold">
                 {entryKey}:{' '}
@@ -164,7 +164,7 @@ export default function ExternalSourceResult({
                 </p>
             )}
             {check?.retraction?.status === 'retracted' ? (
-                <p className="mt-2 text-sm text-rose-700">
+                <p className="mt-2 text-sm text-rose-700 dark:text-rose-300">
                     Публикация отозвана.{' '}
                     {safeLink(check.retraction.notice_url) && (
                         <a

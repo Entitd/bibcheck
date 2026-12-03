@@ -523,8 +523,8 @@ export default function BibEditorPage({
                 const start = Math.max((error.column ?? 1) - 1, 0);
                 const length = error.length || 1;
                 const className = isBlockingError(error)
-                    ? 'border-b-2 border-rose-500 bg-rose-200/40'
-                    : 'border-b-2 border-amber-500 bg-amber-200/40';
+                    ? 'border-b-2 border-rose-500 bg-rose-200/40 dark:bg-rose-500/15'
+                    : 'border-b-2 border-amber-500 bg-amber-200/40 dark:bg-amber-500/15';
 
                 html =
                     html.slice(0, start) +
@@ -593,709 +593,679 @@ export default function BibEditorPage({
                 }}
             />
 
-            <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-7 lg:py-9">
-                <div className="flex flex-col gap-5">
-                    <SidebarTrigger
-                        variant="outline"
-                        className="size-9 self-start md:hidden"
-                    />
-                    <div className="flex flex-wrap items-end justify-between gap-5">
+            <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col gap-3 px-3 py-3 sm:gap-4 sm:px-6 sm:py-5">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 md:contents">
+                        <SidebarTrigger
+                            variant="outline"
+                            className="size-8 md:hidden"
+                        />
                         <div>
-                            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                            <h1 className="text-xl font-semibold tracking-tight sm:text-3xl">
                                 Библиография
                             </h1>
-                            <p className="mt-2 text-sm text-muted-foreground">
-                                {checkHistory
-                                    ? 'Сохранённая проверка'
-                                    : 'Создание, редактирование и проверка файлов BibTeX'}
-                            </p>
+                            {checkHistory && (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Сохранённая проверка
+                                </p>
+                            )}
                         </div>
-                        <Button
-                            variant="outline"
-                            onClick={() => fileInputRef.current?.click()}
-                        >
-                            <Upload />
-                            Загрузить .bib
-                        </Button>
                     </div>
-                    {uploadForm.errors.bib_file && (
-                        <div
-                            role="alert"
-                            className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-                        >
-                            {uploadForm.errors.bib_file}
-                        </div>
-                    )}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fileInputRef.current?.click()}
+                    >
+                        <Upload />
+                        Загрузить .bib
+                    </Button>
+                </div>
+                {(uploadForm.errors.bib_file ||
+                    flash?.success ||
+                    flash?.error ||
+                    externalError) && (
+                    <div className="max-h-20 shrink-0 space-y-2 overflow-y-auto">
+                        {uploadForm.errors.bib_file && (
+                            <div
+                                role="alert"
+                                className="rounded-2xl border status-error px-4 py-3 text-sm"
+                            >
+                                {uploadForm.errors.bib_file}
+                            </div>
+                        )}
 
-                    {flash?.success && (
-                        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-                            {flash.success}
-                        </div>
-                    )}
+                        {flash?.success && (
+                            <div className="rounded-2xl border status-success px-4 py-3 text-sm">
+                                {flash.success}
+                            </div>
+                        )}
 
-                    {flash?.error && (
-                        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-                            {flash.error}
-                        </div>
-                    )}
+                        {flash?.error && (
+                            <div className="rounded-2xl border status-error px-4 py-3 text-sm">
+                                {flash.error}
+                            </div>
+                        )}
 
-                    {externalError && (
-                        <p role="alert" className="text-sm text-rose-700">
-                            {externalError}
-                        </p>
-                    )}
-                    <section aria-label="Рабочая область BibTeX">
-                        <form
-                            id={saveFormId}
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                if (analysis) {
-                                    updateForm.post('/update-bib');
-                                    return;
-                                }
+                        {externalError && (
+                            <p
+                                role="alert"
+                                className="text-sm text-rose-700 dark:text-rose-300"
+                            >
+                                {externalError}
+                            </p>
+                        )}
+                    </div>
+                )}
+                <section
+                    aria-label="Рабочая область BibTeX"
+                    className="bib-workspace min-h-0 flex-1"
+                >
+                    <form
+                        id={saveFormId}
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (analysis) {
+                                updateForm.post('/update-bib');
+                                return;
+                            }
 
-                                updateForm.post('/create-bib');
-                            }}
-                        />
-                        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
-                            <div className="min-w-0">
-                                <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
-                                    <div className="border-b border-border px-4 py-4">
-                                        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                                            <div className="min-w-0 flex-1">
-                                                <label
-                                                    htmlFor="bib-filename"
-                                                    className="flex items-center gap-2 text-sm font-medium"
-                                                >
-                                                    <FileText className="size-4 text-primary" />
-                                                    Имя файла
-                                                </label>
-                                                <input
-                                                    id="bib-filename"
-                                                    form={saveFormId}
-                                                    value={
-                                                        updateForm.data
-                                                            .original_filename
-                                                    }
-                                                    onChange={(event) =>
-                                                        updateForm.setData(
-                                                            'original_filename',
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    className="mt-2 w-full max-w-sm rounded-md border border-input bg-background px-3 py-2 text-sm font-medium text-foreground transition outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
-                                                    placeholder="created_file.bib"
-                                                />
-                                                {updateForm.errors
-                                                    .original_filename && (
-                                                    <div className="mt-2 text-xs text-rose-600">
-                                                        {
-                                                            updateForm.errors
-                                                                .original_filename
-                                                        }
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <Button
-                                                type="submit"
-                                                form={saveFormId}
-                                                disabled={
-                                                    updateForm.processing ||
-                                                    !hasEditorContent
-                                                }
-                                            >
-                                                <Save />
-                                                {updateForm.processing
-                                                    ? 'Сохранение…'
-                                                    : analysis
-                                                      ? 'Сохранить изменения'
-                                                      : 'Создать и проверить'}
-                                            </Button>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2">
-                                        <div
-                                            role="group"
-                                            aria-label="Режим редактора"
-                                            className="flex flex-wrap gap-1"
+                            updateForm.post('/create-bib');
+                        }}
+                    />
+                    <div className="bib-workspace-grid grid gap-4">
+                        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
+                            <div className="shrink-0 border-b border-border px-4 py-3">
+                                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                                    <div className="min-w-0 flex-1">
+                                        <label
+                                            htmlFor="bib-filename"
+                                            className="flex items-center gap-2 text-sm font-medium"
                                         >
-                                            <Button
-                                                size="sm"
-                                                variant={
-                                                    showEntryForm
-                                                        ? 'secondary'
-                                                        : 'ghost'
+                                            <FileText className="size-4 text-primary" />
+                                            Имя файла
+                                        </label>
+                                        <input
+                                            id="bib-filename"
+                                            form={saveFormId}
+                                            value={
+                                                updateForm.data
+                                                    .original_filename
+                                            }
+                                            onChange={(event) =>
+                                                updateForm.setData(
+                                                    'original_filename',
+                                                    event.target.value,
+                                                )
+                                            }
+                                            className="mt-2 w-full max-w-sm rounded-md border border-input bg-background px-3 py-2 text-sm font-medium text-foreground transition outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
+                                            placeholder="created_file.bib"
+                                        />
+                                        {updateForm.errors
+                                            .original_filename && (
+                                            <div className="mt-2 text-xs text-rose-600 dark:text-rose-300">
+                                                {
+                                                    updateForm.errors
+                                                        .original_filename
                                                 }
-                                                aria-pressed={showEntryForm}
-                                                disabled={records === null}
-                                                onClick={() => {
-                                                    setCreateMode(true);
-                                                    setTypeTrigger(null);
-                                                }}
-                                            >
-                                                <BookOpen />
-                                                Записи
-                                                {records
-                                                    ? ` (${records.length})`
-                                                    : ''}
-                                            </Button>
-                                            <Button
-                                                size="sm"
-                                                variant={
-                                                    !showEntryForm
-                                                        ? 'secondary'
-                                                        : 'ghost'
-                                                }
-                                                aria-pressed={!showEntryForm}
-                                                onClick={() =>
-                                                    setCreateMode(false)
-                                                }
-                                            >
-                                                <Code2 />
-                                                Код BibTeX
-                                            </Button>
-                                        </div>
-                                        {!showEntryForm && (
-                                            <span className="text-xs text-muted-foreground">
-                                                Строк: {lines.length}
-                                            </span>
+                                            </div>
                                         )}
                                     </div>
+                                    <Button
+                                        type="submit"
+                                        form={saveFormId}
+                                        disabled={
+                                            updateForm.processing ||
+                                            !hasEditorContent
+                                        }
+                                    >
+                                        <Save />
+                                        {updateForm.processing
+                                            ? 'Сохранение…'
+                                            : analysis
+                                              ? 'Сохранить изменения'
+                                              : 'Создать и проверить'}
+                                    </Button>
+                                </div>
+                            </div>
 
-                                    {records === null && (
+                            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2">
+                                <Button
+                                    type="button"
+                                    role="switch"
+                                    aria-label="Показывать код BibTeX"
+                                    aria-checked={!showEntryForm}
+                                    disabled={records === null}
+                                    variant="ghost"
+                                    size="sm"
+                                    className="group relative grid h-10 grid-cols-2 gap-0 rounded-lg border bg-muted/80 p-1 text-muted-foreground hover:bg-muted hover:text-muted-foreground"
+                                    onClick={() => {
+                                        setCreateMode(!showEntryForm);
+                                        setTypeTrigger(null);
+                                    }}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className="absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md border bg-card shadow-xs transition-transform duration-200 ease-out group-aria-checked:translate-x-full motion-reduce:transition-none"
+                                    />
+                                    <span className="relative flex items-center justify-center gap-1.5 px-2.5 font-semibold text-foreground group-aria-checked:font-medium group-aria-checked:text-muted-foreground">
+                                        <BookOpen aria-hidden="true" />
+                                        Записи
+                                        {records && (
+                                            <span className="text-xs text-muted-foreground tabular-nums">
+                                                {records.length}
+                                            </span>
+                                        )}
+                                    </span>
+                                    <span className="relative flex items-center justify-center gap-1.5 px-2.5 group-aria-checked:font-semibold group-aria-checked:text-foreground">
+                                        <Code2 aria-hidden="true" />
+                                        Код BibTeX
+                                    </span>
+                                </Button>
+                                {!showEntryForm && (
+                                    <span className="text-xs text-muted-foreground">
+                                        Строк: {lines.length}
+                                    </span>
+                                )}
+                            </div>
+
+                            {records === null && (
+                                <p
+                                    role="status"
+                                    className="border-b status-warning px-4 py-3 text-sm"
+                                >
+                                    Не удалось разобрать синтаксис BibTeX.
+                                    Исправьте структуру записей в текстовом
+                                    редакторе, чтобы открыть форму.
+                                </p>
+                            )}
+
+                            <div
+                                className={
+                                    showEntryForm
+                                        ? 'bib-record-pane flex min-h-0 min-w-0 flex-1 flex-col min-[1500px]:grid min-[1500px]:grid-cols-[190px_minmax(0,1fr)]'
+                                        : 'hidden'
+                                }
+                            >
+                                <BibEntryCards
+                                    records={records ?? []}
+                                    selected={
+                                        selectedRecord
+                                            ? selectedRecordIndex
+                                            : null
+                                    }
+                                    onSelect={(index) => {
+                                        setSelectedRecordIndex(index);
+                                        setRecordStatus('');
+                                    }}
+                                />
+                                <div className="min-h-0 min-w-0 overflow-y-auto overscroll-contain">
+                                    <BibEntryForm
+                                        bibtexTypes={bibtexTypes}
+                                        record={selectedRecord}
+                                        draftId={
+                                            selectedRecord
+                                                ? `${selectedRecordIndex}:${source.slice(selectedRecord.start, selectedRecord.end)}`
+                                                : 'new'
+                                        }
+                                        onSave={saveRecord}
+                                        onDelete={deleteRecord}
+                                    />
+                                    {recordStatus && (
                                         <p
                                             role="status"
-                                            className="border-b border-border bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                                            className="px-4 pb-4 text-sm text-muted-foreground"
                                         >
-                                            Не удалось разобрать синтаксис
-                                            BibTeX. Исправьте структуру записей
-                                            в текстовом редакторе, чтобы открыть
-                                            форму.
+                                            {recordStatus}
                                         </p>
                                     )}
+                                </div>
+                            </div>
 
-                                    <div
-                                        className={
-                                            showEntryForm
-                                                ? 'grid min-w-0 min-[1500px]:grid-cols-[190px_minmax(0,1fr)]'
-                                                : 'hidden'
+                            <div
+                                className={
+                                    showEntryForm
+                                        ? 'hidden'
+                                        : 'bib-code-pane flex min-h-0 overflow-hidden'
+                                }
+                            >
+                                <div
+                                    ref={lineNumbersRef}
+                                    className="w-14 overflow-hidden border-r border-border bg-muted/30 py-4 text-right font-mono text-sm text-muted-foreground"
+                                >
+                                    {lines.map((_, index) => {
+                                        const lineErrors =
+                                            errorsByLine[index + 1] ?? [];
+                                        const title = lineErrors
+                                            .map((item) => item.message)
+                                            .join(' | ');
+
+                                        return (
+                                            <div
+                                                key={index}
+                                                className={`h-6 px-3 ${
+                                                    lineErrors.some(
+                                                        isBlockingError,
+                                                    )
+                                                        ? 'font-semibold text-rose-600 dark:text-rose-300'
+                                                        : lineErrors.length
+                                                          ? 'font-semibold text-amber-600 dark:text-amber-300'
+                                                          : ''
+                                                }`}
+                                                title={title}
+                                            >
+                                                {index + 1}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="relative min-w-0 flex-1">
+                                    <pre
+                                        ref={contentViewerRef}
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute inset-0 overflow-hidden p-4 font-mono text-sm leading-6 whitespace-pre text-transparent"
+                                        dangerouslySetInnerHTML={{
+                                            __html: highlightedLines.join('\n'),
+                                        }}
+                                    />
+                                    <textarea
+                                        ref={textareaRef}
+                                        spellCheck={false}
+                                        wrap="off"
+                                        aria-label="Код BibTeX"
+                                        value={updateForm.data.bib_content}
+                                        onChange={(event) => {
+                                            const nextValue =
+                                                event.target.value;
+                                            updateForm.setData(
+                                                'bib_content',
+                                                nextValue,
+                                            );
+                                            setTypeTrigger(
+                                                getTypeTrigger(
+                                                    nextValue,
+                                                    event.target
+                                                        .selectionStart ??
+                                                        nextValue.length,
+                                                ),
+                                            );
+                                            analyzeText(nextValue);
+                                        }}
+                                        onClick={(event) =>
+                                            setTypeTrigger(
+                                                getTypeTrigger(
+                                                    event.currentTarget.value,
+                                                    event.currentTarget
+                                                        .selectionStart ??
+                                                        event.currentTarget
+                                                            .value.length,
+                                                ),
+                                            )
                                         }
-                                    >
-                                        <BibEntryCards
-                                            records={records ?? []}
-                                            selected={
-                                                selectedRecord
-                                                    ? selectedRecordIndex
-                                                    : null
+                                        onKeyUp={(event) =>
+                                            setTypeTrigger(
+                                                getTypeTrigger(
+                                                    event.currentTarget.value,
+                                                    event.currentTarget
+                                                        .selectionStart ??
+                                                        event.currentTarget
+                                                            .value.length,
+                                                ),
+                                            )
+                                        }
+                                        onBlur={() => {
+                                            window.setTimeout(
+                                                () => setTypeTrigger(null),
+                                                120,
+                                            );
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (!suggestedTypes.length) {
+                                                return;
                                             }
-                                            onSelect={(index) => {
-                                                setSelectedRecordIndex(index);
-                                                setRecordStatus('');
-                                            }}
-                                        />
-                                        <div className="min-w-0">
-                                            <BibEntryForm
-                                                bibtexTypes={bibtexTypes}
-                                                record={selectedRecord}
-                                                draftId={
-                                                    selectedRecord
-                                                        ? `${selectedRecordIndex}:${source.slice(selectedRecord.start, selectedRecord.end)}`
-                                                        : 'new'
-                                                }
-                                                onSave={saveRecord}
-                                                onDelete={deleteRecord}
-                                            />
-                                            {recordStatus && (
-                                                <p
-                                                    role="status"
-                                                    className="px-4 pb-4 text-sm text-muted-foreground"
-                                                >
-                                                    {recordStatus}
-                                                </p>
-                                            )}
-                                        </div>
-                                    </div>
 
-                                    <div
-                                        className={
-                                            showEntryForm
-                                                ? 'hidden'
-                                                : 'flex min-h-[520px] overflow-hidden'
-                                        }
-                                    >
-                                        <div
-                                            ref={lineNumbersRef}
-                                            className="w-14 overflow-hidden border-r border-border bg-muted/30 py-4 text-right font-mono text-sm text-muted-foreground"
-                                        >
-                                            {lines.map((_, index) => {
-                                                const lineErrors =
-                                                    errorsByLine[index + 1] ??
-                                                    [];
-                                                const title = lineErrors
-                                                    .map((item) => item.message)
-                                                    .join(' | ');
-
-                                                return (
-                                                    <div
-                                                        key={index}
-                                                        className={`h-6 px-3 ${
-                                                            lineErrors.some(
-                                                                isBlockingError,
-                                                            )
-                                                                ? 'font-semibold text-rose-600'
-                                                                : lineErrors.length
-                                                                  ? 'font-semibold text-amber-600'
-                                                                  : ''
-                                                        }`}
-                                                        title={title}
-                                                    >
-                                                        {index + 1}
-                                                    </div>
+                                            if (event.key === 'ArrowDown') {
+                                                event.preventDefault();
+                                                setActiveSuggestionIndex(
+                                                    (currentIndex) =>
+                                                        (currentIndex + 1) %
+                                                        suggestedTypes.length,
                                                 );
-                                            })}
-                                        </div>
+                                            }
 
-                                        <div className="relative min-w-0 flex-1">
-                                            <pre
-                                                ref={contentViewerRef}
-                                                aria-hidden="true"
-                                                className="pointer-events-none absolute inset-0 overflow-hidden p-4 font-mono text-sm leading-6 whitespace-pre text-transparent"
-                                                dangerouslySetInnerHTML={{
-                                                    __html: highlightedLines.join(
-                                                        '\n',
-                                                    ),
-                                                }}
-                                            />
-                                            <textarea
-                                                ref={textareaRef}
-                                                spellCheck={false}
-                                                value={
-                                                    updateForm.data.bib_content
-                                                }
-                                                onChange={(event) => {
-                                                    const nextValue =
-                                                        event.target.value;
-                                                    updateForm.setData(
-                                                        'bib_content',
-                                                        nextValue,
-                                                    );
-                                                    setTypeTrigger(
-                                                        getTypeTrigger(
-                                                            nextValue,
-                                                            event.target
-                                                                .selectionStart ??
-                                                                nextValue.length,
-                                                        ),
-                                                    );
-                                                    analyzeText(nextValue);
-                                                }}
-                                                onClick={(event) =>
-                                                    setTypeTrigger(
-                                                        getTypeTrigger(
-                                                            event.currentTarget
-                                                                .value,
-                                                            event.currentTarget
-                                                                .selectionStart ??
-                                                                event
-                                                                    .currentTarget
-                                                                    .value
-                                                                    .length,
-                                                        ),
-                                                    )
-                                                }
-                                                onKeyUp={(event) =>
-                                                    setTypeTrigger(
-                                                        getTypeTrigger(
-                                                            event.currentTarget
-                                                                .value,
-                                                            event.currentTarget
-                                                                .selectionStart ??
-                                                                event
-                                                                    .currentTarget
-                                                                    .value
-                                                                    .length,
-                                                        ),
-                                                    )
-                                                }
-                                                onBlur={() => {
-                                                    window.setTimeout(
-                                                        () =>
-                                                            setTypeTrigger(
-                                                                null,
-                                                            ),
-                                                        120,
-                                                    );
-                                                }}
-                                                onKeyDown={(event) => {
-                                                    if (
-                                                        !suggestedTypes.length
-                                                    ) {
-                                                        return;
-                                                    }
+                                            if (event.key === 'ArrowUp') {
+                                                event.preventDefault();
+                                                setActiveSuggestionIndex(
+                                                    (currentIndex) =>
+                                                        (currentIndex -
+                                                            1 +
+                                                            suggestedTypes.length) %
+                                                        suggestedTypes.length,
+                                                );
+                                            }
 
-                                                    if (
-                                                        event.key ===
-                                                        'ArrowDown'
-                                                    ) {
-                                                        event.preventDefault();
-                                                        setActiveSuggestionIndex(
-                                                            (currentIndex) =>
-                                                                (currentIndex +
-                                                                    1) %
-                                                                suggestedTypes.length,
-                                                        );
-                                                    }
+                                            if (
+                                                event.key === 'Tab' ||
+                                                event.key === 'Enter'
+                                            ) {
+                                                event.preventDefault();
+                                                applyTypeSuggestion(
+                                                    suggestedTypes[
+                                                        activeSuggestionIndex
+                                                    ],
+                                                );
+                                            }
 
-                                                    if (
-                                                        event.key === 'ArrowUp'
-                                                    ) {
-                                                        event.preventDefault();
-                                                        setActiveSuggestionIndex(
-                                                            (currentIndex) =>
-                                                                (currentIndex -
-                                                                    1 +
-                                                                    suggestedTypes.length) %
-                                                                suggestedTypes.length,
-                                                        );
-                                                    }
-
-                                                    if (
-                                                        event.key === 'Tab' ||
-                                                        event.key === 'Enter'
-                                                    ) {
-                                                        event.preventDefault();
-                                                        applyTypeSuggestion(
-                                                            suggestedTypes[
-                                                                activeSuggestionIndex
-                                                            ],
-                                                        );
-                                                    }
-
-                                                    if (
-                                                        event.key === 'Escape'
-                                                    ) {
-                                                        setTypeTrigger(null);
-                                                    }
-                                                }}
-                                                onScroll={syncScroll}
-                                                placeholder={`@book{key,
+                                            if (event.key === 'Escape') {
+                                                setTypeTrigger(null);
+                                            }
+                                        }}
+                                        onScroll={syncScroll}
+                                        placeholder={`@book{key,
   title = {Название},
   author = {Автор},
   year = {2024}
 }`}
-                                                className="relative h-full min-h-[520px] w-full resize-none overflow-auto bg-transparent p-4 font-mono text-sm leading-6 text-foreground outline-none"
-                                            />
-                                            {suggestedTypes.length > 0 && (
-                                                <div className="absolute right-4 bottom-4 z-20 w-full max-w-md rounded-2xl border border-border bg-background/95 p-2 shadow-xl backdrop-blur">
-                                                    <div className="px-2 pb-2 text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-                                                        BibTeX types from
-                                                        database
-                                                    </div>
-                                                    <div className="space-y-1">
-                                                        {suggestedTypes.map(
-                                                            (type, index) => (
-                                                                <button
-                                                                    key={
-                                                                        type.id
-                                                                    }
-                                                                    type="button"
-                                                                    onMouseDown={(
-                                                                        event,
-                                                                    ) => {
-                                                                        event.preventDefault();
-                                                                        applyTypeSuggestion(
-                                                                            type,
-                                                                        );
-                                                                    }}
-                                                                    className={`flex w-full items-start justify-between gap-3 rounded-xl px-3 py-2 text-left transition ${
-                                                                        index ===
-                                                                        activeSuggestionIndex
-                                                                            ? 'bg-accent text-accent-foreground'
-                                                                            : 'hover:bg-muted'
-                                                                    }`}
-                                                                >
-                                                                    <div className="min-w-0">
-                                                                        <div className="font-mono text-sm font-semibold">
-                                                                            @
-                                                                            {
-                                                                                type.name
-                                                                            }
-                                                                        </div>
-                                                                        <div className="mt-1 text-xs text-muted-foreground">
-                                                                            {type
-                                                                                .fields
-                                                                                .length
-                                                                                ? type.fields.join(
-                                                                                      ', ',
-                                                                                  )
-                                                                                : 'No fields configured'}
-                                                                        </div>
-                                                                    </div>
-                                                                    <div className="shrink-0 rounded-full border border-border px-2 py-1 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-                                                                        {
-                                                                            type
-                                                                                .fields
-                                                                                .length
-                                                                        }{' '}
-                                                                        fields
-                                                                    </div>
-                                                                </button>
-                                                            ),
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )}
+                                        className="relative block h-full w-full resize-none overflow-auto overscroll-contain bg-transparent p-4 font-mono text-sm leading-6 text-foreground outline-none"
+                                    />
+                                    {suggestedTypes.length > 0 && (
+                                        <div className="absolute right-4 bottom-4 z-20 max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-border bg-background/95 p-2 shadow-xl backdrop-blur">
+                                            <div className="px-2 pb-2 text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+                                                BibTeX types from database
+                                            </div>
+                                            <div className="space-y-1">
+                                                {suggestedTypes.map(
+                                                    (type, index) => (
+                                                        <button
+                                                            key={type.id}
+                                                            type="button"
+                                                            onMouseDown={(
+                                                                event,
+                                                            ) => {
+                                                                event.preventDefault();
+                                                                applyTypeSuggestion(
+                                                                    type,
+                                                                );
+                                                            }}
+                                                            className={`flex w-full items-start justify-between gap-3 rounded-xl px-3 py-2 text-left transition ${
+                                                                index ===
+                                                                activeSuggestionIndex
+                                                                    ? 'bg-accent text-accent-foreground'
+                                                                    : 'hover:bg-muted'
+                                                            }`}
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <div className="font-mono text-sm font-semibold">
+                                                                    @{type.name}
+                                                                </div>
+                                                                <div className="mt-1 text-xs text-muted-foreground">
+                                                                    {type.fields
+                                                                        .length
+                                                                        ? type.fields.join(
+                                                                              ', ',
+                                                                          )
+                                                                        : 'No fields configured'}
+                                                                </div>
+                                                            </div>
+                                                            <div className="shrink-0 rounded-full border border-border px-2 py-1 text-[10px] font-semibold tracking-[0.12em] text-muted-foreground uppercase">
+                                                                {
+                                                                    type.fields
+                                                                        .length
+                                                                }{' '}
+                                                                fields
+                                                            </div>
+                                                        </button>
+                                                    ),
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div
+                            className="bib-results min-w-0 space-y-4"
+                            aria-label="Результаты проверки и скачивание"
+                        >
+                            <section className="rounded-xl border bg-card p-5 shadow-xs">
+                                <h2 className="font-semibold">
+                                    Проверка файла
+                                </h2>
+                                <div className="mt-3 grid grid-cols-2 gap-3">
+                                    <div className="rounded-lg status-error p-3">
+                                        <div className="text-xl font-semibold tabular-nums">
+                                            {errorTotal}
+                                        </div>
+                                        <div className="text-xs">Ошибки</div>
+                                    </div>
+                                    <div className="rounded-lg status-warning p-3">
+                                        <div className="text-xl font-semibold tabular-nums">
+                                            {warningTotal}
+                                        </div>
+                                        <div className="text-xs">
+                                            Предупреждения
                                         </div>
                                     </div>
                                 </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <section className="rounded-xl border bg-card p-5 shadow-xs">
-                                    <h2 className="font-semibold">
-                                        Проверка файла
-                                    </h2>
-                                    <div className="mt-3 grid grid-cols-2 gap-3">
-                                        <div className="rounded-lg bg-rose-50 p-3 text-rose-800 dark:bg-rose-950 dark:text-rose-200">
-                                            <div className="text-xl font-semibold tabular-nums">
-                                                {errorTotal}
-                                            </div>
-                                            <div className="text-xs">
-                                                Ошибки
-                                            </div>
-                                        </div>
-                                        <div className="rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                                            <div className="text-xl font-semibold tabular-nums">
-                                                {warningTotal}
-                                            </div>
-                                            <div className="text-xs">
-                                                Предупреждения
-                                            </div>
-                                        </div>
-                                    </div>
-                                    {hasEditorContent ? (
-                                        <Button
-                                            variant="outline"
-                                            className="mt-4 w-full"
-                                            disabled={
-                                                externalProcessing ||
-                                                runActive ||
-                                                !externalCheckAvailable
-                                            }
-                                            onClick={() =>
-                                                void startExternalCheck()
-                                            }
-                                        >
-                                            <DatabaseZap />
-                                            {externalProcessing || runActive
-                                                ? 'Идёт проверка…'
-                                                : 'Проверить во внешних базах'}
-                                        </Button>
-                                    ) : (
-                                        <p className="mt-4 text-sm text-muted-foreground">
-                                            Добавьте запись или загрузите файл,
-                                            чтобы увидеть результаты проверки.
-                                        </p>
-                                    )}
-                                </section>
                                 {hasEditorContent ? (
-                                    <>
-                                        <section
-                                            className={`rounded-2xl border p-5 ${
-                                                isSuccessVerdict
-                                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                                                    : 'border-rose-200 bg-rose-50 text-rose-900'
-                                            }`}
-                                        >
-                                            <div className="flex items-center gap-2 text-sm font-semibold">
-                                                {isSuccessVerdict ? (
-                                                    <CheckCircle2 className="h-4 w-4" />
-                                                ) : (
-                                                    <TriangleAlert className="h-4 w-4" />
-                                                )}
-                                                <span>Итог проверки</span>
-                                            </div>
-                                            <p className="mt-3 text-sm leading-6">
-                                                {verdict}
-                                            </p>
-                                        </section>
+                                    <Button
+                                        variant="outline"
+                                        className="mt-4 w-full"
+                                        disabled={
+                                            externalProcessing ||
+                                            runActive ||
+                                            !externalCheckAvailable
+                                        }
+                                        onClick={() =>
+                                            void startExternalCheck()
+                                        }
+                                    >
+                                        <DatabaseZap />
+                                        {externalProcessing || runActive
+                                            ? 'Идёт проверка…'
+                                            : 'Проверить во внешних базах'}
+                                    </Button>
+                                ) : (
+                                    <p className="mt-4 text-sm text-muted-foreground">
+                                        Добавьте запись или загрузите файл,
+                                        чтобы увидеть результаты проверки.
+                                    </p>
+                                )}
+                            </section>
+                            {hasEditorContent ? (
+                                <>
+                                    <section
+                                        className={`rounded-2xl border p-5 ${
+                                            isSuccessVerdict
+                                                ? 'status-success'
+                                                : 'status-error'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2 text-sm font-semibold">
+                                            {isSuccessVerdict ? (
+                                                <CheckCircle2 className="h-4 w-4" />
+                                            ) : (
+                                                <TriangleAlert className="h-4 w-4" />
+                                            )}
+                                            <span>Итог проверки</span>
+                                        </div>
+                                        <p className="mt-3 text-sm leading-6">
+                                            {verdict}
+                                        </p>
+                                    </section>
 
-                                        <section className="rounded-2xl border border-border bg-background p-5">
-                                            <h2 className="text-sm font-semibold text-foreground">
-                                                Метрики
-                                            </h2>
-                                            <div className="mt-4 space-y-3">
-                                                {Object.entries(
+                                    <section className="rounded-2xl border border-border bg-background p-5">
+                                        <h2 className="text-sm font-semibold text-foreground">
+                                            Метрики
+                                        </h2>
+                                        <div className="mt-4 space-y-3">
+                                            {Object.entries(
+                                                currentMetrics,
+                                            ).filter(
+                                                ([key]) =>
+                                                    ![
+                                                        'api_found',
+                                                        'api_not_found',
+                                                        'api_errors',
+                                                    ].includes(key) ||
+                                                    !(
+                                                        'verified_count' in
+                                                        currentMetrics
+                                                    ),
+                                            ).length ? (
+                                                Object.entries(
                                                     currentMetrics,
-                                                ).filter(
-                                                    ([key]) =>
-                                                        ![
-                                                            'api_found',
-                                                            'api_not_found',
-                                                            'api_errors',
-                                                        ].includes(key) ||
-                                                        !(
-                                                            'verified_count' in
-                                                            currentMetrics
-                                                        ),
-                                                ).length ? (
-                                                    Object.entries(
-                                                        currentMetrics,
-                                                    ).map(([key, value]) => (
-                                                        <div
-                                                            key={key}
-                                                            className="flex items-center justify-between gap-3 border-b border-border pb-3 text-sm last:border-b-0 last:pb-0"
-                                                        >
-                                                            <span className="text-muted-foreground">
-                                                                {metricLabels[
-                                                                    key
-                                                                ] ?? key}
-                                                            </span>
-                                                            <span className="font-semibold text-foreground">
-                                                                {value}
-                                                                {key ===
-                                                                'api_average_similarity'
-                                                                    ? '%'
-                                                                    : ''}
-                                                            </span>
-                                                        </div>
-                                                    ))
-                                                ) : (
-                                                    <p className="text-sm text-muted-foreground">
-                                                        Метрики пока недоступны.
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </section>
+                                                ).map(([key, value]) => (
+                                                    <div
+                                                        key={key}
+                                                        className="flex items-center justify-between gap-3 border-b border-border pb-3 text-sm last:border-b-0 last:pb-0"
+                                                    >
+                                                        <span className="text-muted-foreground">
+                                                            {metricLabels[
+                                                                key
+                                                            ] ?? key}
+                                                        </span>
+                                                        <span className="font-semibold text-foreground">
+                                                            {value}
+                                                            {key ===
+                                                            'api_average_similarity'
+                                                                ? '%'
+                                                                : ''}
+                                                        </span>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <p className="text-sm text-muted-foreground">
+                                                    Метрики пока недоступны.
+                                                </p>
+                                            )}
+                                        </div>
+                                    </section>
 
-                                        <section className="rounded-2xl border border-border bg-background p-5">
-                                            <h2 className="text-sm font-semibold text-foreground">
-                                                Проверка источников
-                                            </h2>
-                                            <p className="mt-2 text-xs text-muted-foreground">
-                                                Проверяются существование
-                                                публикации и библиографические
-                                                данные. Наличие записи не
-                                                подтверждает научные выводы.
+                                    <section className="rounded-2xl border border-border bg-background p-5">
+                                        <h2 className="text-sm font-semibold text-foreground">
+                                            Проверка источников
+                                        </h2>
+                                        <p className="mt-2 text-xs text-muted-foreground">
+                                            Проверяются существование публикации
+                                            и библиографические данные. Наличие
+                                            записи не подтверждает научные
+                                            выводы.
+                                        </p>
+                                        {snapshotChanged && (
+                                            <p
+                                                role="status"
+                                                className="mt-3 text-sm"
+                                            >
+                                                Проверяется предыдущая версия
+                                                текста. Результаты сохранены в
+                                                истории.
                                             </p>
-                                            {snapshotChanged && (
-                                                <p
-                                                    role="status"
-                                                    className="mt-3 text-sm"
-                                                >
-                                                    Проверяется предыдущая
-                                                    версия текста. Результаты
-                                                    сохранены в истории.
+                                        )}
+                                        {externalRun && (
+                                            <p
+                                                role="status"
+                                                className="mt-3 text-sm"
+                                            >
+                                                {externalRun.status ===
+                                                'cancelled'
+                                                    ? 'Проверка отменена'
+                                                    : `Обработано: ${externalRun.finished_entries ?? 0} из ${externalRun.total_entries ?? '…'}`}
+                                            </p>
+                                        )}
+                                        {runActive && (
+                                            <button
+                                                type="button"
+                                                className="mt-2 text-sm underline"
+                                                onClick={async () => {
+                                                    try {
+                                                        setExternalRun(
+                                                            await externalRequest(
+                                                                `/bibliography/external-checks/${externalRun?.id}/cancel`,
+                                                                {},
+                                                            ),
+                                                        );
+                                                    } catch (error) {
+                                                        setExternalError(
+                                                            error instanceof
+                                                                Error
+                                                                ? error.message
+                                                                : 'Ошибка отмены.',
+                                                        );
+                                                    }
+                                                }}
+                                            >
+                                                Отменить проверку
+                                            </button>
+                                        )}
+                                        <div className="mt-4 space-y-3">
+                                            {hasExternalResults ? (
+                                                Object.entries(
+                                                    currentEntries,
+                                                ).map(([key, entry]) => (
+                                                    <ExternalSourceResult
+                                                        key={key}
+                                                        entryKey={key}
+                                                        check={entry.api_check}
+                                                    />
+                                                ))
+                                            ) : (
+                                                <p className="text-sm text-muted-foreground">
+                                                    Запустите проверку
+                                                    источников в Crossref, Open
+                                                    Library, DataCite и DBLP.
                                                 </p>
                                             )}
-                                            {externalRun && (
-                                                <p
-                                                    role="status"
-                                                    className="mt-3 text-sm"
-                                                >
-                                                    {externalRun.status ===
-                                                    'cancelled'
-                                                        ? 'Проверка отменена'
-                                                        : `Обработано: ${externalRun.finished_entries ?? 0} из ${externalRun.total_entries ?? '…'}`}
-                                                </p>
-                                            )}
-                                            {runActive && (
-                                                <button
-                                                    type="button"
-                                                    className="mt-2 text-sm underline"
-                                                    onClick={async () => {
-                                                        try {
-                                                            setExternalRun(
-                                                                await externalRequest(
-                                                                    `/bibliography/external-checks/${externalRun?.id}/cancel`,
-                                                                    {},
-                                                                ),
-                                                            );
-                                                        } catch (error) {
-                                                            setExternalError(
-                                                                error instanceof
-                                                                    Error
-                                                                    ? error.message
-                                                                    : 'Ошибка отмены.',
-                                                            );
-                                                        }
-                                                    }}
-                                                >
-                                                    Отменить проверку
-                                                </button>
-                                            )}
-                                            <div className="mt-4 space-y-3">
-                                                {hasExternalResults ? (
-                                                    Object.entries(
-                                                        currentEntries,
-                                                    ).map(([key, entry]) => (
-                                                        <ExternalSourceResult
-                                                            key={key}
-                                                            entryKey={key}
-                                                            check={
-                                                                entry.api_check
-                                                            }
-                                                        />
-                                                    ))
-                                                ) : (
-                                                    <p className="text-sm text-muted-foreground">
-                                                        Запустите проверку
-                                                        источников в Crossref,
-                                                        Open Library, DataCite и
-                                                        DBLP.
-                                                    </p>
-                                                )}
-                                            </div>
-                                        </section>
-                                    </>
-                                ) : null}
-                            </div>
+                                        </div>
+                                    </section>
+                                </>
+                            ) : null}
+                            {hasEditorContent && !correctionHistoryId && (
+                                <div className="flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
+                                        onClick={() =>
+                                            downloadText(
+                                                originalContentRef.current ||
+                                                    updateForm.data.bib_content,
+                                                'original',
+                                            )
+                                        }
+                                    >
+                                        Скачать исходный текст .bib
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
+                                        onClick={() =>
+                                            downloadText(
+                                                updateForm.data.bib_content,
+                                                'edited',
+                                            )
+                                        }
+                                    >
+                                        Скачать текст редактора .bib
+                                    </button>
+                                </div>
+                            )}
+                            {correctionHistoryId && (
+                                <BibCorrections
+                                    key={correctionHistoryId}
+                                    historyId={correctionHistoryId}
+                                    refreshKey={`${externalRun?.status}:${externalRun?.finished_entries}`}
+                                    onUseEdited={(text) => {
+                                        setSelectedRecordIndex(null);
+                                        setRecordStatus('');
+                                        updateForm.setData('bib_content', text);
+                                        runLocalAnalysis(text);
+                                    }}
+                                />
+                            )}
                         </div>
-                    </section>
-                    {hasEditorContent && !correctionHistoryId && (
-                        <div className="flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
-                                onClick={() =>
-                                    downloadText(
-                                        originalContentRef.current ||
-                                            updateForm.data.bib_content,
-                                        'original',
-                                    )
-                                }
-                            >
-                                Скачать исходный текст .bib
-                            </button>
-                            <button
-                                type="button"
-                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
-                                onClick={() =>
-                                    downloadText(
-                                        updateForm.data.bib_content,
-                                        'edited',
-                                    )
-                                }
-                            >
-                                Скачать текст редактора .bib
-                            </button>
-                        </div>
-                    )}
-                    {correctionHistoryId && (
-                        <BibCorrections
-                            key={correctionHistoryId}
-                            historyId={correctionHistoryId}
-                            refreshKey={`${externalRun?.status}:${externalRun?.finished_entries}`}
-                            onUseEdited={(text) => {
-                                setSelectedRecordIndex(null);
-                                setRecordStatus('');
-                                updateForm.setData('bib_content', text);
-                                runLocalAnalysis(text);
-                            }}
-                        />
-                    )}
-                </div>
+                    </div>
+                </section>
             </div>
         </AppLayout>
     );

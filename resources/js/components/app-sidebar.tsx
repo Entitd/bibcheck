@@ -85,7 +85,7 @@ export function AppSidebar({
                 </SidebarMenu>
             </SidebarHeader>
 
-            <SidebarContent>
+            <SidebarContent className="overflow-hidden">
                 {auth.user.role === 'admin' && (
                     <>
                         <NavMain items={adminNavItems} />
@@ -128,9 +128,11 @@ export function AppSidebar({
                         </SidebarMenu>
                     </SidebarGroup>
                 )}
-                <SidebarGroup className="px-2 pt-0">
-                    <SidebarGroupLabel>История проверок</SidebarGroupLabel>
-                    <div className="grid grid-rows-[1fr] opacity-100 transition-[grid-template-rows,opacity] duration-300 ease-out group-data-[collapsible=icon]:invisible group-data-[collapsible=icon]:grid-rows-[0fr] group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">
+                <SidebarGroup className="min-h-0 flex-1 overflow-hidden px-2 pt-0">
+                    <SidebarGroupLabel className="shrink-0">
+                        История проверок
+                    </SidebarGroupLabel>
+                    <div className="grid shrink-0 grid-rows-[1fr] opacity-100 transition-[grid-template-rows,opacity] duration-300 ease-out group-data-[collapsible=icon]:invisible group-data-[collapsible=icon]:grid-rows-[0fr] group-data-[collapsible=icon]:opacity-0 motion-reduce:transition-none">
                         <div className="min-h-0 overflow-hidden">
                             <label className="relative block px-2 pb-2">
                                 <Search className="pointer-events-none absolute top-4 left-4 h-3.5 w-3.5 -translate-y-1/2 text-sidebar-foreground/60" />
@@ -145,12 +147,12 @@ export function AppSidebar({
                             </label>
                         </div>
                     </div>
-                    <SidebarMenu>
+                    <SidebarMenu className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                         {filteredChecks.length ? (
                             filteredChecks.map((check) => (
                                 <SidebarMenuItem
                                     key={check.id}
-                                    className="rounded-md shadow-[inset_0_0_0_1px_var(--sidebar-border)] transition-shadow duration-300 group-data-[collapsible=icon]:shadow-none motion-reduce:transition-none"
+                                    className="shrink-0 rounded-md shadow-[inset_0_0_0_1px_var(--sidebar-border)] transition-shadow duration-300 group-data-[collapsible=icon]:shadow-none motion-reduce:transition-none"
                                 >
                                     <SidebarMenuButton
                                         asChild

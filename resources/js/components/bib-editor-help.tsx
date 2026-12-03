@@ -80,7 +80,7 @@ export function BibEditorHelp({
                             и разделители между полями. Такие места редактор
                             обычно подсветит:
                         </p>
-                        <pre className="overflow-x-auto rounded-2xl border border-rose-200 bg-rose-50 p-4 font-mono text-xs leading-6 text-rose-900">
+                        <pre className="overflow-x-auto rounded-2xl border status-error p-4 font-mono text-xs leading-6">
                             {invalidExample}
                         </pre>
                     </section>
