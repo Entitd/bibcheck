@@ -17,14 +17,22 @@ import {
     useRef,
     useState,
 } from 'react';
-import BibCorrections from '@/components/bib-corrections';
+import {
+    CorrectionsToolbar,
+    getRecordCorrections,
+    useBibCorrections,
+} from '@/components/bib-corrections';
 import BibEntryCards from '@/components/bib-entry-cards';
 import BibEntryForm from '@/components/bib-entry-form';
 import ExternalSourceResult from '@/components/external-source-result';
 import { Button } from '@/components/ui/button';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import AppLayout from '@/layouts/app-layout';
-import { parseBibtexRecords, writeBibtexRecord } from '@/lib/bibtex-records';
+import {
+    applyBibtexRecordChanges,
+    parseBibtexRecords,
+    writeBibtexRecord,
+} from '@/lib/bibtex-records';
 import type { BibtexRecordDraft } from '@/lib/bibtex-records';
 import { analyzeBibtex } from '@/lib/bibtex-validator';
 import type {
@@ -446,6 +454,24 @@ export default function BibEditorPage({
     };
 
     const lines = updateForm.data.bib_content.split(/\r\n|\r|\n/);
+    const corrections = useBibCorrections(
+        correctionHistoryId,
+        `${externalRun?.status}:${externalRun?.finished_entries}`,
+        (previous, edited) => {
+            const text = applyBibtexRecordChanges(
+                contentRef.current,
+                previous,
+                edited,
+            );
+            if (text === null) return false;
+
+            contentRef.current = text;
+            updateForm.setData('bib_content', text);
+            runLocalAnalysis(text);
+            return true;
+        },
+    );
+    const [codeEntryKey, setCodeEntryKey] = useState<string>();
     const source = updateForm.data.bib_content;
     const records = useMemo(() => parseBibtexRecords(source), [source]);
     const showEntryForm = createMode && records !== null;
@@ -761,11 +787,32 @@ export default function BibEditorPage({
                                         Код BibTeX
                                     </span>
                                 </Button>
-                                {!showEntryForm && (
-                                    <span className="text-xs text-muted-foreground">
-                                        Строк: {lines.length}
-                                    </span>
-                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {!showEntryForm && (
+                                        <span className="text-xs text-muted-foreground">
+                                            Строк: {lines.length}
+                                        </span>
+                                    )}
+                                    {correctionHistoryId && (
+                                        <CorrectionsToolbar
+                                            key={correctionHistoryId}
+                                            historyId={correctionHistoryId}
+                                            state={corrections}
+                                            editorContent={source}
+                                            entryKey={codeEntryKey}
+                                            showEntryForm={showEntryForm}
+                                            onUseEdited={(text) => {
+                                                setSelectedRecordIndex(null);
+                                                setRecordStatus('');
+                                                updateForm.setData(
+                                                    'bib_content',
+                                                    text,
+                                                );
+                                                runLocalAnalysis(text);
+                                            }}
+                                        />
+                                    )}
+                                </div>
                             </div>
 
                             {records === null && (
@@ -806,6 +853,17 @@ export default function BibEditorPage({
                                             selectedRecord
                                                 ? `${selectedRecordIndex}:${source.slice(selectedRecord.start, selectedRecord.end)}`
                                                 : 'new'
+                                        }
+                                        correction={
+                                            selectedRecord &&
+                                            getRecordCorrections(
+                                                corrections,
+                                                selectedRecord.key,
+                                            )
+                                        }
+                                        correctionStatus={
+                                            selectedRecord &&
+                                            corrections.decisionStatus
                                         }
                                         onSave={saveRecord}
                                         onDelete={deleteRecord}
@@ -873,6 +931,18 @@ export default function BibEditorPage({
                                         spellCheck={false}
                                         wrap="off"
                                         aria-label="Код BibTeX"
+                                        onSelect={(event) => {
+                                            const caret =
+                                                event.currentTarget
+                                                    .selectionStart;
+                                            setCodeEntryKey(
+                                                records?.find(
+                                                    ({ start, end }) =>
+                                                        start <= caret &&
+                                                        caret < end,
+                                                )?.key,
+                                            );
+                                        }}
                                         value={updateForm.data.bib_content}
                                         onChange={(event) => {
                                             const nextValue =
@@ -1090,7 +1160,7 @@ export default function BibEditorPage({
                                             )}
                                             <span>Итог проверки</span>
                                         </div>
-                                        <p className="mt-3 text-sm leading-6">
+                                        <p className="mt-3 text-sm leading-6 whitespace-pre-line">
                                             {verdict}
                                         </p>
                                     </section>
@@ -1249,19 +1319,6 @@ export default function BibEditorPage({
                                         Скачать текст редактора .bib
                                     </button>
                                 </div>
-                            )}
-                            {correctionHistoryId && (
-                                <BibCorrections
-                                    key={correctionHistoryId}
-                                    historyId={correctionHistoryId}
-                                    refreshKey={`${externalRun?.status}:${externalRun?.finished_entries}`}
-                                    onUseEdited={(text) => {
-                                        setSelectedRecordIndex(null);
-                                        setRecordStatus('');
-                                        updateForm.setData('bib_content', text);
-                                        runLocalAnalysis(text);
-                                    }}
-                                />
                             )}
                         </div>
                     </div>

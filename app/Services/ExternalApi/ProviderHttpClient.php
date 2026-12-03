@@ -23,7 +23,7 @@ class ProviderHttpClient
         $this->requestBudget = max(0, min(config('bibliography.max_requests'), $budget ?? config('bibliography.max_requests')));
     }
 
-    public function get(string $provider, string $path, array $params = [], bool $identifier = false, array $identity = []): array
+    public function get(string $provider, string $path, array $params = [], bool $identifier = false, array $identity = [], bool $waitForCooldown = false): array
     {
         $key = 'bib:response:'.hash('sha256', json_encode([$provider, $path, $params, $identity, config('bibliography.algorithm_version')]));
         if ($cached = Cache::get($key)) {
@@ -48,7 +48,10 @@ class ProviderHttpClient
             $held = true;
             $cooldown = (float) Cache::get('bib:next:'.$provider, 0) - microtime(true);
             if ($cooldown > 0) {
-                throw new DeferredCheck(max(1, (int) ceil($cooldown)));
+                if (! $waitForCooldown || $cooldown > 1) {
+                    throw new DeferredCheck(max(1, (int) ceil($cooldown)));
+                }
+                usleep((int) ceil($cooldown * 1_000_000));
             }
             if ($provider === 'datacite' && RateLimiter::tooManyAttempts('bib:datacite:window', config('bibliography.providers.datacite.window_limit'))) {
                 throw new DeferredCheck(RateLimiter::availableIn('bib:datacite:window'));
@@ -94,7 +97,15 @@ class ProviderHttpClient
                 }
 
 
+                $editionPath = null;
+                if ($provider === 'openlibrary' && str_starts_with($path, 'isbn/') && $response->redirect()) {
+                    $origin = preg_quote(rtrim($base, '/'), '~');
+                    if (preg_match('~\A(?:'.$origin.')?(/books/OL[0-9]+M\.json)\z~', $response->header('Location') ?? '', $match)) {
+                        $editionPath = $match[1];
+                    }
+                }
                 $status = match (true) {
+                    $editionPath !== null => 'edition_redirect',
                     $response->status() === 404 => 'not_found',
                     $response->status() === 429 => 'rate_limited',
                     in_array($response->status(), [401, 403]) => 'unauthorized',
@@ -114,13 +125,13 @@ class ProviderHttpClient
                 }
                 $retry = $response->header('Retry-After');
                 $delay = $retry ? (is_numeric($retry) ? (int) $retry : max(1, (int) strtotime($retry) - time())) : 5;
-                $result = ['status' => $status, 'data' => $status === 'ok' ? $response->json() : null,
+                $result = ['status' => $status, 'edition_path' => $editionPath, 'data' => $status === 'ok' ? $response->json() : null,
                     'fetched_at' => now()->toIso8601String(), 'retry_after' => max(1, min(86400, $delay))];
             } catch (ConnectionException $e) {
                 $result = ['status' => 'unavailable', 'retry_after' => 5];
             }
             Log::info('Bibliography provider request', ['provider' => $provider, 'status' => $result['status'], 'latency_ms' => round((microtime(true) - $start) * 1000)]);
-            if (in_array($result['status'], ['ok', 'not_found'])) {
+            if (in_array($result['status'], ['ok', 'not_found', 'edition_redirect'])) {
                 $ttl = $result['status'] === 'not_found' ? config('bibliography.cache.not_found') : config('bibliography.cache.'.($identifier ? 'identifier' : 'search'));
                 $ttl = min($ttl, config('bibliography.providers.'.$provider.'.cache_ttl', $ttl));
                 Cache::put($key, $result, $ttl);

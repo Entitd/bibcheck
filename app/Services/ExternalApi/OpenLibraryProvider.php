@@ -4,11 +4,17 @@ namespace App\Services\ExternalApi;
 
 use App\DTO\ProviderResult;
 use App\DTO\SourceQuery;
+use App\Services\Bibliography\DeferredCheck;
 use App\Services\Bibliography\SourceNormalizer;
 use Illuminate\Support\Facades\Log;
 
 class OpenLibraryProvider extends JsonProvider
 {
+    public function __construct(ProviderHttpClient $http, private bool $deferDetails = false)
+    {
+        parent::__construct($http);
+    }
+
     public function name(): string
     {
         return 'openlibrary';
@@ -17,6 +23,9 @@ class OpenLibraryProvider extends JsonProvider
     public function findByIdentifier(string $kind, string $value): ProviderResult
     {
         $r = $this->http->get($this->name(), 'isbn/'.rawurlencode($value).'.json', [], true);
+        if ($r['status'] === 'edition_redirect') {
+            $r = $this->http->get($this->name(), $r['edition_path'], identifier: true, waitForCooldown: ! $this->deferDetails);
+        }
         if ($r['status'] !== 'ok') {
             return $this->result($r);
         }
@@ -32,7 +41,7 @@ class OpenLibraryProvider extends JsonProvider
             if (! preg_match('~^/authors/OL\d+A$~', $key)) {
                 continue;
             }
-            $card = $this->http->get($this->name(), $key.'.json', [], true);
+            $card = $this->detail($key);
             if ($card['status'] === 'ok' && isset($card['data']['name'])) {
                 $authors[] = ['name' => $card['data']['name']];
             } else {
@@ -71,7 +80,7 @@ class OpenLibraryProvider extends JsonProvider
                 'kind' => 'work', 'year' => null,  'url' => 'https://openlibrary.org/'.ltrim($work['key'] ?? '', '/')];
             $editionKey = $work['editions']['docs'][0]['key'] ?? null;
             if ($editionKey && preg_match('~^/books/OL\d+M$~', $editionKey) && count($candidates) < 3) {
-                $edition = $this->http->get($this->name(), $editionKey.'.json', [], true);
+                $edition = $this->detail($editionKey);
                 if ($edition['status'] === 'ok' && isset($edition['data']['key'], $edition['data']['title'])) {
                     $candidate = $this->edition($edition['data']) + ['authors' => $candidate['authors']];
                 } else {
@@ -84,6 +93,19 @@ class OpenLibraryProvider extends JsonProvider
         Log::channel('external_db')->info("OpenLibrary(candidates) = " . print_r($candidates, true));
 
         return $this->result($r, $candidates);
+    }
+
+    private function detail(string $key): array
+    {
+        try {
+            return $this->http->get($this->name(), $key.'.json', identifier: true);
+        } catch (DeferredCheck $e) {
+            if ($this->deferDetails) {
+                throw $e;
+            }
+
+            return ['status' => 'rate_limited'];
+        }
     }
 
     private function edition(array $i): array

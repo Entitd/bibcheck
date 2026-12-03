@@ -245,3 +245,69 @@ export function writeBibtexRecord(
             source,
         );
 }
+
+/** Transfer changed snapshot records only when their live text still matches the previous snapshot. */
+export function applyBibtexRecordChanges(
+    source: string,
+    previous: string,
+    edited: string,
+): string | null {
+    if (source === previous) return edited;
+
+    const currentRecords = parseBibtexRecords(source);
+    const previousRecords = parseBibtexRecords(previous);
+    const editedRecords = parseBibtexRecords(edited);
+    if (
+        !currentRecords ||
+        !previousRecords ||
+        !editedRecords ||
+        previousRecords.length !== editedRecords.length
+    ) {
+        return null;
+    }
+
+    const currentByKey = new Map(
+        currentRecords.map((record) => [record.key, record]),
+    );
+    const editedByKey = new Map(
+        editedRecords.map((record) => [record.key, record]),
+    );
+    if (
+        currentByKey.size !== currentRecords.length ||
+        editedByKey.size !== editedRecords.length ||
+        new Set(previousRecords.map((record) => record.key)).size !==
+            previousRecords.length
+    ) {
+        return null;
+    }
+
+    const replacements: { start: number; end: number; text: string }[] = [];
+    for (const record of previousRecords) {
+        const updated = editedByKey.get(record.key);
+        if (!updated) return null;
+
+        const before = previous.slice(record.start, record.end);
+        const after = edited.slice(updated.start, updated.end);
+        if (before === after) continue;
+
+        const current = currentByKey.get(record.key);
+        if (!current || source.slice(current.start, current.end) !== before) {
+            return null;
+        }
+        replacements.push({
+            start: current.start,
+            end: current.end,
+            text: after,
+        });
+    }
+
+    return replacements
+        .sort((a, b) => b.start - a.start)
+        .reduce(
+            (text, change) =>
+                text.slice(0, change.start) +
+                change.text +
+                text.slice(change.end),
+            source,
+        );
+}

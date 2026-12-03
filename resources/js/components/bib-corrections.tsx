@@ -1,4 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Popover, PopoverButton, PopoverPanel } from '@headlessui/react';
+import { Check, History, RotateCcw, WandSparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 
 type Suggestion = { before: string; after: string };
 type Decision = Suggestion & {
@@ -25,42 +37,49 @@ type Corrections = {
     >;
 };
 
-const button =
-    'rounded-lg border px-3 py-2 text-sm hover:bg-accent disabled:opacity-50';
-
-export default function BibCorrections({
-    historyId,
-    refreshKey,
-    onUseEdited,
-}: {
-    historyId: number;
-    refreshKey: string;
-    onUseEdited: (text: string) => void;
-}) {
+export function useBibCorrections(
+    historyId: number | undefined,
+    refreshKey: string,
+    onDecisionEdited: (previous: string, edited: string) => boolean,
+) {
     const [data, setData] = useState<Corrections | null>(null);
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
-    const load = useCallback(async () => {
-        try {
-            const response = await fetch(
-                `/check-history/${historyId}/corrections`,
-                { headers: { Accept: 'application/json' } },
-            );
-            if (!response.ok)
-                throw new Error('Не удалось загрузить предложения.');
-            const payload = await response.json();
-            setData((current) =>
-                current && current.revision > payload.data.revision
-                    ? current
-                    : payload.data,
-            );
-            setError('');
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Ошибка загрузки.');
-        }
-    }, [historyId]);
+    const [decisionStatus, setDecisionStatus] = useState('');
+    const historyRef = useRef(historyId);
+    historyRef.current = historyId;
+    const load = useCallback(
+        async (signal?: AbortSignal) => {
+            if (!historyId) return;
+            try {
+                const response = await fetch(
+                    `/check-history/${historyId}/corrections`,
+                    { headers: { Accept: 'application/json' }, signal },
+                );
+                if (!response.ok)
+                    throw new Error('Не удалось загрузить предложения.');
+                const payload = await response.json();
+                if (signal?.aborted || historyRef.current !== historyId) return;
+                setData((current) =>
+                    current?.id === historyId &&
+                    current.revision > payload.data.revision
+                        ? current
+                        : payload.data,
+                );
+                setError('');
+            } catch (err) {
+                if (signal?.aborted || historyRef.current !== historyId) return;
+                setError(
+                    err instanceof Error ? err.message : 'Ошибка загрузки.',
+                );
+            }
+        },
+        [historyId],
+    );
     useEffect(() => {
-        void load();
+        const controller = new AbortController();
+        void load(controller.signal);
+        return () => controller.abort();
     }, [load, refreshKey]);
 
     async function change(
@@ -69,8 +88,9 @@ export default function BibCorrections({
         candidate?: number,
         field?: string,
     ) {
-        if (!data || busy) return;
+        if (!data || data.id !== historyId || busy) return;
         setBusy(true);
+        setDecisionStatus('');
         try {
             const token = document.cookie
                 .split('; ')
@@ -105,332 +125,434 @@ export default function BibCorrections({
                         payload.message ||
                         'Не удалось сохранить решение.',
                 );
+            if (historyRef.current !== historyId) return;
             setData((current) =>
-                current && current.revision > payload.data.revision
+                current?.id === historyId &&
+                current.revision > payload.data.revision
                     ? current
                     : payload.data,
             );
+            if (data.edited !== payload.data.edited) {
+                setDecisionStatus(
+                    onDecisionEdited(data.edited, payload.data.edited)
+                        ? 'Текст редактора обновлён.'
+                        : 'Решение сохранено в снимке проверки. Текущий текст содержит отдельные правки.',
+                );
+            }
             setError('');
         } catch (err) {
+            if (historyRef.current !== historyId) return;
             setError(err instanceof Error ? err.message : 'Ошибка сохранения.');
         } finally {
             setBusy(false);
         }
     }
 
+    return {
+        data: data?.id === historyId ? data : null,
+        error,
+        busy,
+        decisionStatus,
+        load,
+        change,
+    };
+}
+
+type CorrectionState = ReturnType<typeof useBibCorrections>;
+
+export function getRecordCorrections(state: CorrectionState, key: string) {
+    const candidates =
+        state.data && Object.hasOwn(state.data.entries, key)
+            ? state.data.entries[key]
+            : [];
+    const decision =
+        state.data && Object.hasOwn(state.data.decisions, key)
+            ? state.data.decisions[key]
+            : undefined;
+    const selected = decision?.candidate;
+    return {
+        candidates,
+        selected,
+        suggestions: candidates[selected ?? -1]?.suggestions ?? {},
+        decisions: decision?.fields ?? {},
+        choose: (index: number) => void state.change('select', key, index),
+        decide: (action: 'accept' | 'reject' | 'undo', field: string) =>
+            void state.change(action, key, selected, field),
+        busy: state.busy,
+    };
+}
+
+export type RecordCorrections = ReturnType<typeof getRecordCorrections>;
+
+export function CorrectionSource({
+    correction,
+}: {
+    correction: RecordCorrections;
+}) {
+    if (!correction.candidates.length) return null;
+
     return (
-        <section
-            className="space-y-4 rounded-3xl border bg-card p-4 shadow-sm"
-            aria-label="Исправления источников"
-        >
-            <h2 className="text-lg font-semibold">
-                Предложения по исправлению
-            </h2>
-            <p className="text-sm text-muted-foreground">
-                Выберите подходящую публикацию и примите или отклоните изменения
-                отдельных полей. Исправления применяются к сохранённому снимку
-                проверки. Процент показывает сходство названий. Решения
-                сохраняются автоматически.
-            </p>
-            {error && (
-                <p role="alert" className="text-sm text-rose-700">
-                    {error}{' '}
-                    <button
-                        type="button"
-                        className="underline"
-                        onClick={() => void load()}
-                    >
-                        Обновить
-                    </button>
-                </p>
-            )}
-            {!data && !error && <p role="status">Загрузка…</p>}
-            {data && (
-                <>
-                    <div className="flex flex-wrap gap-2">
-                        <a
-                            className={button}
-                            href={`/check-history/${historyId}/download/original`}
-                        >
-                            Скачать исходный .bib
-                        </a>
-                        <a
-                            className={button}
-                            href={`/check-history/${historyId}/download/edited`}
-                        >
-                            Скачать отредактированный .bib
-                        </a>
-                        <button
-                            type="button"
-                            className={button}
-                            disabled={
-                                busy || !Object.keys(data.decisions).length
-                            }
-                            onClick={() => void change('reset')}
-                        >
-                            Отменить все изменения
-                        </button>
-                        <button
-                            type="button"
-                            className={button}
-                            disabled={busy || data.original === data.edited}
-                            onClick={() => onUseEdited(data.edited)}
-                        >
-                            Открыть результат в редакторе
-                        </button>
+        <label className="grid gap-1.5 text-sm font-medium">
+            Источник для сверки
+            <select
+                className="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm font-normal"
+                value={correction.selected ?? ''}
+                disabled={correction.busy}
+                onChange={(event) =>
+                    correction.choose(Number(event.target.value))
+                }
+            >
+                <option value="" disabled>
+                    Выбрать публикацию
+                </option>
+                {correction.candidates.map((item, index) => (
+                    <option key={index} value={index}>
+                        {item.data.title || 'Без названия'} · {item.provider}
+                        {item.data.year ? ` · ${item.data.year}` : ''}
+                        {typeof item.similarity === 'number'
+                            ? ` · сходство названий ${Math.round(item.similarity)}%`
+                            : ''}
+                    </option>
+                ))}
+            </select>
+        </label>
+    );
+}
+
+export function FieldCorrection({
+    correction,
+    field,
+    showBefore = false,
+}: {
+    correction: RecordCorrections;
+    field: string;
+    showBefore?: boolean;
+}) {
+    if (!Object.hasOwn(correction.suggestions, field)) return null;
+    const suggestion = correction.suggestions[field];
+    const decision = Object.hasOwn(correction.decisions, field)
+        ? correction.decisions[field]
+        : undefined;
+
+    return (
+        <div className="flex min-w-0 flex-wrap items-start gap-1.5 border-l-2 border-border px-2 text-xs">
+            <div className="min-w-24 flex-1 wrap-anywhere whitespace-pre-wrap">
+                {showBefore && (
+                    <div className="text-muted-foreground">
+                        {suggestion.before || 'Нет значения'}
                     </div>
-                    {!Object.keys(data.entries).length && (
-                        <p className="text-sm text-muted-foreground">
-                            Предложения появятся после проверки во внешних
-                            базах.
+                )}
+                <span className="text-muted-foreground">
+                    {decision
+                        ? decision.status === 'accepted'
+                            ? 'Принято: '
+                            : 'Отклонено: '
+                        : 'Предложение: '}
+                </span>
+                {suggestion.after}
+            </div>
+            {decision ? (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7"
+                    disabled={correction.busy}
+                    title="Отменить решение"
+                    aria-label={`Отменить решение для поля ${field}`}
+                    onClick={() => correction.decide('undo', field)}
+                >
+                    <RotateCcw />
+                </Button>
+            ) : (
+                <div className="flex gap-0.5">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        disabled={correction.busy}
+                        title="Принять"
+                        aria-label={`Принять предложение для поля ${field}`}
+                        onClick={() => correction.decide('accept', field)}
+                    >
+                        <Check />
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        disabled={correction.busy}
+                        title="Отклонить"
+                        aria-label={`Отклонить предложение для поля ${field}`}
+                        onClick={() => correction.decide('reject', field)}
+                    >
+                        <X />
+                    </Button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+export function CorrectionsToolbar({
+    historyId,
+    state,
+    editorContent,
+    entryKey,
+    showEntryForm,
+    onUseEdited,
+}: {
+    historyId: number;
+    state: CorrectionState;
+    editorContent: string;
+    entryKey?: string;
+    showEntryForm: boolean;
+    onUseEdited: (text: string) => void;
+}) {
+    const { data, busy, error, decisionStatus, load, change } = state;
+    const [entryChoice, setEntryChoice] = useState('');
+    const [replacement, setReplacement] = useState<string | null>(null);
+    const openResultRef = useRef<HTMLButtonElement>(null);
+    const entryKeys = Object.keys(data?.entries ?? {});
+    const activeEntry = entryKeys.includes(entryChoice)
+        ? entryChoice
+        : entryKey && entryKeys.includes(entryKey)
+          ? entryKey
+          : entryKeys[0];
+    const correction = activeEntry
+        ? getRecordCorrections(state, activeEntry)
+        : undefined;
+
+    return (
+        <>
+            <Popover className="shrink-0">
+                <PopoverButton
+                    as={Button}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                >
+                    {showEntryForm ? <History /> : <WandSparkles />}
+                    {showEntryForm ? 'Версии .bib' : 'Исправления'}
+                </PopoverButton>
+                <PopoverPanel
+                    anchor="bottom end"
+                    className="z-40 max-h-[60dvh] w-96 max-w-[calc(100vw-1.5rem)] space-y-3 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-3 text-popover-foreground shadow-lg [--anchor-gap:0.375rem]"
+                >
+                    {error && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {error}{' '}
+                            <button
+                                type="button"
+                                className="underline"
+                                onClick={() => void load()}
+                            >
+                                Обновить
+                            </button>
                         </p>
                     )}
-                    {Object.entries(data.entries).map(([key, candidates]) => {
-                        const selected = data.decisions[key]?.candidate;
-                        return (
-                            <div
-                                key={key}
-                                className="space-y-3 rounded-xl border p-3"
-                            >
-                                <h3 className="font-semibold">{key}</h3>
-                                <div className="space-y-2">
-                                    {candidates.map((candidate, index) => (
-                                        <label
-                                            key={index}
-                                            className="flex cursor-pointer items-start gap-2 rounded-lg border p-3"
-                                        >
-                                            <input
-                                                type="radio"
-                                                name={`source-${key}`}
-                                                checked={selected === index}
-                                                disabled={busy}
-                                                onChange={() =>
-                                                    void change(
-                                                        'select',
-                                                        key,
-                                                        index,
-                                                    )
-                                                }
-                                                className="mt-1"
-                                            />
-                                            <span>
-                                                <span className="block font-medium">
-                                                    {candidate.data.title ||
-                                                        'Без названия'}
-                                                </span>
-                                                <span className="text-sm text-muted-foreground">
-                                                    {candidate.provider} ·{' '}
-                                                    {candidate.data.year ||
-                                                        'Год неизвестен'}
-                                                    {typeof candidate.similarity ===
-                                                    'number'
-                                                        ? ` · Сходство ${Math.round(candidate.similarity)}%`
-                                                        : ''}
-                                                </span>
+                    {decisionStatus && (
+                        <p
+                            role="status"
+                            className="text-xs text-muted-foreground"
+                        >
+                            {decisionStatus}
+                        </p>
+                    )}
+                    {!data && !error && (
+                        <p role="status" className="text-sm">
+                            Загрузка…
+                        </p>
+                    )}
+                    {!showEntryForm &&
+                        data &&
+                        (correction ? (
+                            <div className="space-y-3">
+                                <label className="grid gap-1.5 text-sm font-medium">
+                                    Запись
+                                    <select
+                                        className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-sm"
+                                        value={activeEntry}
+                                        onChange={(event) =>
+                                            setEntryChoice(event.target.value)
+                                        }
+                                    >
+                                        {entryKeys.map((key) => (
+                                            <option key={key} value={key}>
+                                                {key}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <CorrectionSource correction={correction} />
+                                {Object.keys(correction.suggestions).map(
+                                    (field) => (
+                                        <div key={field} className="space-y-1">
+                                            <span className="font-mono text-xs font-medium">
+                                                {field}
                                             </span>
-                                        </label>
-                                    ))}
-                                </div>
-                                {selected !== undefined &&
-                                    candidates[selected] && (
-                                        <>
-                                            <div className="overflow-x-auto">
-                                                <table className="block w-full text-left text-sm sm:table">
-                                                    <thead className="hidden sm:table-header-group">
-                                                        <tr>
-                                                            <th className="p-2">
-                                                                Поле
-                                                            </th>
-                                                            <th className="p-2">
-                                                                До
-                                                            </th>
-                                                            <th className="p-2">
-                                                                Предложение
-                                                            </th>
-                                                            <th className="p-2">
-                                                                Решение
-                                                            </th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody className="block sm:table-row-group">
-                                                        {Object.entries(
-                                                            candidates[selected]
-                                                                .suggestions,
-                                                        ).map(
-                                                            ([
-                                                                field,
-                                                                suggestion,
-                                                            ]) => {
-                                                                const decision =
-                                                                    data
-                                                                        .decisions[
-                                                                        key
-                                                                    ]?.fields[
-                                                                        field
-                                                                    ];
-                                                                return (
-                                                                    <tr
-                                                                        key={
-                                                                            field
-                                                                        }
-                                                                        className="block border-t py-2 align-top sm:table-row sm:py-0"
-                                                                    >
-                                                                        <td className="block p-2 font-medium sm:table-cell">
-                                                                            {
-                                                                                field
-                                                                            }
-                                                                        </td>
-                                                                        <td className="block p-2 break-words whitespace-pre-wrap sm:table-cell sm:max-w-xs">
-                                                                            <span className="mr-2 font-medium sm:hidden">
-                                                                                До:
-                                                                            </span>
-                                                                            {suggestion.before ||
-                                                                                'Нет значения'}
-                                                                        </td>
-                                                                        <td className="block p-2 break-words whitespace-pre-wrap sm:table-cell sm:max-w-xs">
-                                                                            <span className="mr-2 font-medium sm:hidden">
-                                                                                Предложение:
-                                                                            </span>
-                                                                            {
-                                                                                suggestion.after
-                                                                            }
-                                                                        </td>
-                                                                        <td className="block space-y-2 p-2 sm:table-cell">
-                                                                            {decision ? (
-                                                                                <>
-                                                                                    <p>
-                                                                                        {decision.status ===
-                                                                                        'accepted'
-                                                                                            ? 'Принято'
-                                                                                            : 'Отклонено'}{' '}
-                                                                                        ·{' '}
-                                                                                        {
-                                                                                            decision.provider
-                                                                                        }
-                                                                                    </p>
-                                                                                    {decision.fetched_at && (
-                                                                                        <p className="text-xs">
-                                                                                            Данные
-                                                                                            получены:{' '}
-                                                                                            {new Date(
-                                                                                                decision.fetched_at,
-                                                                                            ).toLocaleString(
-                                                                                                'ru',
-                                                                                            )}
-                                                                                        </p>
-                                                                                    )}
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        className={
-                                                                                            button
-                                                                                        }
-                                                                                        disabled={
-                                                                                            busy
-                                                                                        }
-                                                                                        onClick={() =>
-                                                                                            void change(
-                                                                                                'undo',
-                                                                                                key,
-                                                                                                selected,
-                                                                                                field,
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        Отменить
-                                                                                        решение
-                                                                                    </button>
-                                                                                </>
-                                                                            ) : (
-                                                                                <div className="flex flex-wrap gap-2">
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        className={
-                                                                                            button
-                                                                                        }
-                                                                                        disabled={
-                                                                                            busy
-                                                                                        }
-                                                                                        onClick={() =>
-                                                                                            void change(
-                                                                                                'accept',
-                                                                                                key,
-                                                                                                selected,
-                                                                                                field,
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        Принять
-                                                                                    </button>
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        className={
-                                                                                            button
-                                                                                        }
-                                                                                        disabled={
-                                                                                            busy
-                                                                                        }
-                                                                                        onClick={() =>
-                                                                                            void change(
-                                                                                                'reject',
-                                                                                                key,
-                                                                                                selected,
-                                                                                                field,
-                                                                                            )
-                                                                                        }
-                                                                                    >
-                                                                                        Отклонить
-                                                                                    </button>
-                                                                                </div>
-                                                                            )}
-                                                                        </td>
-                                                                    </tr>
-                                                                );
-                                                            },
-                                                        )}
-                                                    </tbody>
-                                                </table>
-                                            </div>
-                                            {!Object.keys(
-                                                candidates[selected]
-                                                    .suggestions,
-                                            ).length && (
-                                                <p className="text-sm">
-                                                    Поля совпадают, исправления
-                                                    не требуются.
-                                                </p>
-                                            )}
-                                        </>
+                                            <FieldCorrection
+                                                correction={correction}
+                                                field={field}
+                                                showBefore
+                                            />
+                                        </div>
+                                    ),
+                                )}
+                                {correction.selected !== undefined &&
+                                    !Object.keys(correction.suggestions)
+                                        .length && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Поля совпадают.
+                                        </p>
                                     )}
                             </div>
-                        );
-                    })}
-                    <details>
-                        <summary className="cursor-pointer font-medium">
-                            Просмотр .bib до / после
-                        </summary>
-                        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-                            <div>
-                                <h3 className="mb-2 font-medium">До</h3>
-                                <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-xs">
-                                    {data.original}
-                                </pre>
-                            </div>
-                            <div>
-                                <h3 className="mb-2 font-medium">После</h3>
-                                <pre className="max-h-96 overflow-auto rounded-lg bg-muted p-3 text-xs">
-                                    {data.edited}
-                                </pre>
-                            </div>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                Предложений пока нет.
+                            </p>
+                        ))}
+                    {data && (
+                        <div className="grid gap-1 border-t pt-2 text-sm">
+                            <a
+                                className="rounded px-2 py-1 hover:bg-accent"
+                                href={`/check-history/${historyId}/download/original`}
+                            >
+                                Скачать исходный .bib
+                            </a>
+                            <a
+                                className="rounded px-2 py-1 hover:bg-accent"
+                                href={`/check-history/${historyId}/download/edited`}
+                            >
+                                Скачать отредактированный .bib
+                            </a>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                className="justify-start px-2"
+                                ref={openResultRef}
+                                disabled={
+                                    busy ||
+                                    data.original === data.edited ||
+                                    editorContent === data.edited
+                                }
+                                onClick={() => {
+                                    if (editorContent === data.original)
+                                        onUseEdited(data.edited);
+                                    else setReplacement(data.edited);
+                                }}
+                            >
+                                Открыть результат в редакторе
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                className="justify-start px-2"
+                                disabled={
+                                    busy || !Object.keys(data.decisions).length
+                                }
+                                onClick={() => void change('reset')}
+                            >
+                                Отменить все изменения
+                            </Button>
+                            <details className="px-2 py-1">
+                                <summary className="cursor-pointer">
+                                    Просмотр .bib до / после
+                                </summary>
+                                <div className="mt-2 grid gap-2">
+                                    <pre
+                                        aria-label="Исходный .bib"
+                                        className="max-h-32 overflow-auto rounded bg-muted p-2 text-xs"
+                                    >
+                                        {data.original}
+                                    </pre>
+                                    <pre
+                                        aria-label="Исправленный .bib"
+                                        className="max-h-32 overflow-auto rounded bg-muted p-2 text-xs"
+                                    >
+                                        {data.edited}
+                                    </pre>
+                                </div>
+                            </details>
+                            <a
+                                className="rounded px-2 py-1 hover:bg-accent"
+                                href={`/check-history/${historyId}/provenance`}
+                            >
+                                Скачать историю решений (.json)
+                            </a>
                         </div>
-                    </details>
-                    <a
-                        className="inline-block text-sm underline"
-                        href={`/check-history/${historyId}/provenance`}
-                    >
-                        Скачать историю решений и происхождение данных (.json)
-                    </a>
-                </>
-            )}
-        </section>
+                    )}
+                </PopoverPanel>
+            </Popover>
+            <Dialog
+                open={replacement !== null}
+                onOpenChange={(open) => {
+                    if (!open) setReplacement(null);
+                }}
+            >
+                <DialogContent
+                    className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl"
+                    onCloseAutoFocus={(event) => {
+                        event.preventDefault();
+                        openResultRef.current?.focus();
+                    }}
+                >
+                    <DialogHeader>
+                        <DialogTitle>Заменить текст редактора?</DialogTitle>
+                        <DialogDescription>
+                            Текст в редакторе отличается от снимка проверки. При
+                            замене изменения, сделанные после проверки, могут
+                            потеряться. Исправленный файл можно скачать
+                            отдельно.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                        <div className="min-w-0">
+                            <h3 className="mb-2 text-sm font-medium">
+                                Текущий текст
+                            </h3>
+                            <pre className="max-h-[35dvh] overflow-auto rounded-lg bg-muted p-3 text-xs">
+                                {editorContent}
+                            </pre>
+                        </div>
+                        <div className="min-w-0">
+                            <h3 className="mb-2 text-sm font-medium">
+                                Исправленный снимок
+                            </h3>
+                            <pre className="max-h-[35dvh] overflow-auto rounded-lg bg-muted p-3 text-xs">
+                                {replacement}
+                            </pre>
+                        </div>
+                    </div>
+                    <DialogFooter className="flex-wrap">
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline">
+                                Вернуться в редактор
+                            </Button>
+                        </DialogClose>
+                        <Button variant="outline" asChild>
+                            <a
+                                href={`/check-history/${historyId}/download/edited`}
+                            >
+                                Скачать исправленный .bib
+                            </a>
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={() => {
+                                if (replacement === null) return;
+                                onUseEdited(replacement);
+                                setReplacement(null);
+                            }}
+                        >
+                            Заменить текст редактора
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </>
     );
 }

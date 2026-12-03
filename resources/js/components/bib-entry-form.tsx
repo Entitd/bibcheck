@@ -1,5 +1,10 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import {
+    CorrectionSource,
+    FieldCorrection,
+} from '@/components/bib-corrections';
+import type { RecordCorrections } from '@/components/bib-corrections';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { BibtexRecord, BibtexRecordDraft } from '@/lib/bibtex-records';
@@ -40,6 +45,8 @@ type Props = {
     bibtexTypes: BibtexTypeTemplate[];
     record?: BibtexRecord;
     draftId: string;
+    correction?: RecordCorrections;
+    correctionStatus?: string;
     onSave: (draft: BibtexRecordDraft) => string | undefined;
     onDelete: () => void;
 };
@@ -48,6 +55,8 @@ export default function BibEntryForm({
     bibtexTypes,
     record,
     draftId,
+    correction,
+    correctionStatus,
     onSave,
     onDelete,
 }: Props) {
@@ -72,9 +81,11 @@ export default function BibEntryForm({
         ),
     };
     const requiredFields = new Set(rules.get(draft.type));
+    const suggestedFields = Object.keys(correction?.suggestions ?? {});
     const visibleFields = new Set([
         ...requiredFields,
         ...(record?.fields.map(({ name }) => name) ?? []),
+        ...suggestedFields,
     ]);
 
     const applyDraft = (next: BibtexRecordDraft) => {
@@ -90,6 +101,7 @@ export default function BibEntryForm({
         const fields = new Set([
             ...required,
             ...(record?.fields.map(({ name }) => name) ?? []),
+            ...suggestedFields,
         ]);
         const values = Object.fromEntries(
             [...fields]
@@ -161,6 +173,12 @@ export default function BibEntryForm({
                         : 'Поля со звёздочкой обязательны.'}
                 </p>
             </div>
+            {correction && <CorrectionSource correction={correction} />}
+            {correctionStatus && (
+                <p role="status" className="text-sm text-muted-foreground">
+                    {correctionStatus}
+                </p>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
                 <label className="grid gap-1.5 text-sm font-medium">
                     Тип записи
@@ -196,35 +214,43 @@ export default function BibEntryForm({
             </div>
             <div className="grid gap-4 border-t pt-5 sm:grid-cols-2">
                 {[...visibleFields].map((field) => (
-                    <label
+                    <div
                         key={field}
-                        className={`grid gap-1.5 text-sm font-medium ${field === 'title' ? 'sm:col-span-2' : ''}`}
+                        className={`grid min-w-0 content-start gap-1.5 ${field === 'title' ? 'sm:col-span-2' : ''}`}
                     >
-                        <span>
-                            {Object.hasOwn(fieldLabels, field)
-                                ? `${fieldLabels[field]} (${field})`
-                                : field}
-                            {requiredFields.has(field) && ' *'}
-                        </span>
-                        <textarea
-                            rows={field === 'title' ? 2 : 1}
-                            required={requiredFields.has(field)}
-                            value={
-                                Object.hasOwn(draft.values, field)
-                                    ? draft.values[field]
-                                    : ''
-                            }
-                            onChange={(event) => {
-                                updateDraft({
-                                    values: {
-                                        ...draft.values,
-                                        [field]: event.target.value,
-                                    },
-                                });
-                            }}
-                            className="min-h-9 w-full resize-y rounded-md border border-input bg-background px-3 py-1.5 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
-                        />
-                    </label>
+                        <label className="grid gap-1.5 text-sm font-medium">
+                            <span>
+                                {Object.hasOwn(fieldLabels, field)
+                                    ? `${fieldLabels[field]} (${field})`
+                                    : field}
+                                {requiredFields.has(field) && ' *'}
+                            </span>
+                            <textarea
+                                rows={field === 'title' ? 2 : 1}
+                                required={requiredFields.has(field)}
+                                value={
+                                    Object.hasOwn(draft.values, field)
+                                        ? draft.values[field]
+                                        : ''
+                                }
+                                onChange={(event) => {
+                                    updateDraft({
+                                        values: {
+                                            ...draft.values,
+                                            [field]: event.target.value,
+                                        },
+                                    });
+                                }}
+                                className="min-h-9 w-full resize-y rounded-md border border-input bg-background px-3 py-1.5 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
+                            />
+                        </label>
+                        {correction && (
+                            <FieldCorrection
+                                correction={correction}
+                                field={field}
+                            />
+                        )}
+                    </div>
                 ))}
             </div>
             <div className="border-t pt-4">

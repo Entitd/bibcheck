@@ -197,26 +197,44 @@ class BibtexService
             }
         }
 
-        return [
+        $department = [
             'requirements' => $requirements->values(),
             'checks' => $results,
             'passed_course' => $passedCourse,
             'best_match' => $bestMatch,
-            'verdict' => $this->makeDepartmentVerdict($passedCourse, $bestMatch),
         ];
+
+        return $department + ['verdict' => self::departmentVerdict($department)];
     }
 
-    private function makeDepartmentVerdict(?int $passedCourse, ?array $bestMatch): string
+    public static function departmentVerdict(array $department): string
     {
+        $passedCourse = $department['passed_course'] ?? null;
         if ($passedCourse !== null) {
-            return "Matches department requirements for course {$passedCourse}.";
+            return "Библиография соответствует требованиям кафедры для {$passedCourse} курса.";
         }
 
-        if ($bestMatch !== null) {
-            return "Does not match department requirements. Closest course: {$bestMatch['course_number']} ({$bestMatch['passed_checks']}/{$bestMatch['total_checks']} checks passed).";
+        $bestMatch = $department['best_match'] ?? null;
+        if ($bestMatch === null) {
+            return 'Требования кафедры пока не настроены.';
         }
 
-        return 'Department requirements are not configured.';
+        $labels = [
+            'totalQuantity' => 'Всего источников',
+            'amountOfLiteratureInForeignLanguages' => 'Иностранные источники',
+            'numberOfCurrentScientificPeriodicals' => 'Научные периодические издания',
+            'Literature21Century' => 'Источники XXI века',
+        ];
+        $lines = [
+            "Не соответствует требованиям кафедры. Для {$bestMatch['course_number']} курса выполнено {$bestMatch['passed_checks']} из {$bestMatch['total_checks']} требований.",
+        ];
+        foreach ($bestMatch['checks'] ?? [] as $field => $check) {
+            if (isset($labels[$field]) && ! $check['passed']) {
+                $lines[] = "• {$labels[$field]} — {$check['actual']}, нужно не менее {$check['required']}.";
+            }
+        }
+
+        return implode("\n", $lines);
     }
 
     public function calculateApiMetrics(array $results): array

@@ -5,12 +5,18 @@ namespace App\Support;
 use App\Models\BibtexTypeEntry;
 use App\Models\CheckHistory;
 use App\Models\User;
+use App\Services\BibtexService;
 
 class BibEditorViewData
 {
     public static function make(?array $analysisData, ?User $user = null, ?CheckHistory $checkHistory = null): array
     {
         $analysisData ??= [];
+        if (isset($analysisData['department'])) {
+            $verdict = BibtexService::departmentVerdict($analysisData['department']);
+            $analysisData['department']['verdict'] = $verdict;
+            $analysisData['course_comparison_result'] = $verdict;
+        }
 
         $entries = $analysisData['entries'] ?? [];
         $metrics = $analysisData['aggregated_metrics'] ?? [];

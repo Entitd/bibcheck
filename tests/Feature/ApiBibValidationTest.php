@@ -96,6 +96,35 @@ test('it checks bibtex content against department requirements', function () {
         ->assertJsonPath('data.department.checks.0.passed', true);
 });
 
+test('department verdict explains unmet thresholds in Russian', function () {
+    CourseRequirement::create([
+        'course_number' => 2,
+        'min_total_quantity' => 10,
+        'min_foreign_lang' => 2,
+        'min_current_periodicals' => 2,
+        'min_21st_century' => 2,
+    ]);
+
+    $response = $this->postJson('/api/bib/check-department', [
+        'text' => validArticleBib(),
+    ])->assertOk()
+        ->assertJsonPath('data.department.best_match.passed_checks', 0);
+
+    expect($response->json('data.department.verdict'))
+        ->toContain('Для 2 курса выполнено 0 из 4 требований.')
+        ->toContain('Всего источников — 1, нужно не менее 10.')
+        ->toContain('Иностранные источники — 1, нужно не менее 2.')
+        ->toContain('Научные периодические издания — 1, нужно не менее 2.')
+        ->toContain('Источники XXI века — 1, нужно не менее 2.');
+
+    $savedAnalysis = [
+        'department' => $response->json('data.department'),
+        'course_comparison_result' => 'Does not match department requirements. Closest course: 2 (0/4 checks passed).',
+    ];
+    expect(\App\Support\BibEditorViewData::make($savedAnalysis)['courseResult'])
+        ->toBe($response->json('data.department.verdict'));
+});
+
 test('it checks bibtex content against external sources', function () {
     Http::preventStrayRequests();
 

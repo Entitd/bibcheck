@@ -89,7 +89,7 @@ class SourceVerificationService
             // Log::channel('external_db')->info("name = " . print_r($name, true));
 
             // Создаём провайдер через контейнер Laravel, передавая общий HTTP-клиент.
-            $provider = app()->makeWith($classes[$name], ['http' => $http]);
+            $provider = app()->makeWith($classes[$name], ['http' => $http, 'deferDetails' => $defer]);
 
             // Log::channel('external_db')->info("provider = " . print_r($provider, true));
 
@@ -114,6 +114,7 @@ class SourceVerificationService
                 // Без очереди фиксируем ограничение и пробуем следующую базу.
                 $base['provider_checks'][] = ['provider' => $name, 'status' => 'rate_limited', 'cached' => false, 'retry_after' => $e->delay];
                 $base['complete'] = false;
+                $base['http_requests'] = $http->requests;
 
                 continue;
             } catch (\TypeError|\UnexpectedValueException|\ErrorException $e) {

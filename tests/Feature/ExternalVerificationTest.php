@@ -136,6 +136,54 @@ test('isbn normalization validates checksums and detects edition mismatches', fu
     expect(verifyFields(['isbn' => '0140328726', 'year' => '2000', 'publisher' => 'Other Publisher'], 'book')['status'])->toBe('mismatch');
 });
 
+test('openlibrary follows its isbn edition redirect through the shared request budget', function () {
+    config(['bibliography.providers.openlibrary.interval' => 1]);
+    Http::fake([
+        'openlibrary.org/isbn/9780140328721.json' => Http::response('', 302, ['Location' => 'https://openlibrary.org/books/OL7353617M.json']),
+        'openlibrary.org/books/OL7353617M.json' => Http::response(['key' => '/books/OL7353617M', 'title' => 'Matilda',
+            'isbn_13' => ['9780140328721']]),
+    ]);
+    $fields = ['isbn' => '9780140328721', 'title' => 'Matilda'];
+    $service = app(SourceVerificationService::class);
+    expect(fn () => $service->verify($fields, 'book', true))->toThrow(DeferredCheck::class);
+    Http::assertSentCount(1);
+
+    Cache::forget('bib:next:openlibrary');
+    $result = $service->verify($fields, 'book', true, 1);
+    expect($result['status'])->toBe('verified')
+        ->and($result['http_requests'])->toBe(1)
+        ->and($result['external_data']['id'])->toBe('/books/OL7353617M');
+    Http::assertSentCount(2);
+});
+
+test('openlibrary does not follow isbn redirects to another host', function () {
+    Http::fake(['openlibrary.org/isbn/*' => Http::response('', 302, ['Location' => 'https://example.test/books/OL1M.json'])]);
+    expect(verifyFields(['isbn' => '9780140328721'], 'book')['status'])->toBe('incomplete');
+    Http::assertSentCount(1);
+});
+
+test('synchronous book search keeps work candidates when edition details must wait', function () {
+    config(['bibliography.providers.openlibrary.interval' => 1]);
+    Http::fake([
+        'openlibrary.org/search.json*' => Http::response(['docs' => [['key' => '/works/OL1W', 'title' => 'Example Book',
+            'author_name' => ['John Smith'], 'editions' => ['docs' => [['key' => '/books/OL1M']]]]]]),
+        'openlibrary.org/books/OL1M.json' => Http::response(['key' => '/books/OL1M', 'title' => 'Example Book', 'publish_date' => '2020']),
+    ]);
+    $fields = ['title' => 'Example Book', 'author' => 'Smith, John', 'year' => '2020'];
+    $result = verifyFields($fields, 'book');
+    expect($result['status'])->toBe('partial_match')
+        ->and($result['complete'])->toBeFalse()
+        ->and($result['external_data']['kind'])->toBe('work')
+        ->and($result['http_requests'])->toBe(1);
+    Http::assertSentCount(1);
+
+    Cache::forget('bib:next:openlibrary');
+    $result = verifyFields($fields, 'book');
+    expect($result['status'])->toBe('verified')
+        ->and($result['external_data']['kind'])->toBe('edition');
+    Http::assertSentCount(2);
+});
+
 test('openlibrary author cards obey the same global limiter and are cached independently', function () {
     config(['bibliography.providers.openlibrary.interval' => 1]);
     Http::fake(['openlibrary.org/isbn/*' => Http::response(['key' => '/books/OL1M', 'title' => 'Example Book', 'isbn_13' => ['9780140328721'], 'authors' => [['key' => '/authors/OL1A']]]),

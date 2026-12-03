@@ -140,6 +140,11 @@ class ExternalCheckService
     public function payload(ExternalCheckRun $run): array
     {
         $analysis = $run->input_analysis;
+        if (isset($analysis['department'])) {
+            $verdict = BibtexService::departmentVerdict($analysis['department']);
+            $analysis['department']['verdict'] = $verdict;
+            $analysis['course_comparison_result'] = $verdict;
+        }
         foreach ($run->entries()->get() as $entry) {
             $analysis['entries'][$entry->entry_key]['api_check'] = $entry->result ?? [
                 'schema_version' => 2, 'status' => $run->status === 'cancelled' ? 'incomplete' : ($entry->status === 'checking' ? 'checking' : 'queued'),

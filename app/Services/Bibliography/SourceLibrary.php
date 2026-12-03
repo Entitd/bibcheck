@@ -26,7 +26,7 @@ class SourceLibrary
     public function remember(string $key, ProviderResult $result, bool $identifier): void
     {
         // Only usable source records enter the library; failures are never cached here.
-        if ($result->status !== 'found' || ! $result->candidates) {
+        if ($result->status !== 'found' || ! $result->candidates || collect($result->candidates)->contains(fn ($candidate) => ($candidate['metadata_complete'] ?? true) === false)) {
             return;
         }
         $ttl = config('bibliography.cache.'.($identifier ? 'identifier' : 'search'));
