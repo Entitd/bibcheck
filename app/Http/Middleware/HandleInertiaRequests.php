@@ -53,7 +53,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $user,
             ],
-            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'sidebarOpen' => $request->cookie('sidebar_state') === 'true',
             'recentChecks' => $recentChecks,
             'guestSession' => $user && $user->is_guest
                 ? app(GuestUserService::class)->getGuestSessionTimeRemaining($user)

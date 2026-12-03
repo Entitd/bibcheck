@@ -1,15 +1,31 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
+    BookOpen,
     CheckCircle2,
+    Code2,
+    FileText,
+    Upload,
     DatabaseZap,
     Save,
     TriangleAlert,
-    Upload,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+} from 'react';
 import BibCorrections from '@/components/bib-corrections';
+import BibEntryCards from '@/components/bib-entry-cards';
+import BibEntryForm from '@/components/bib-entry-form';
 import ExternalSourceResult from '@/components/external-source-result';
+import { Button } from '@/components/ui/button';
+import { SidebarTrigger } from '@/components/ui/sidebar';
 import AppLayout from '@/layouts/app-layout';
+import { parseBibtexRecords, writeBibtexRecord } from '@/lib/bibtex-records';
+import type { BibtexRecordDraft } from '@/lib/bibtex-records';
 import { analyzeBibtex } from '@/lib/bibtex-validator';
 import type {
     BibtexAnalysis,
@@ -17,15 +33,6 @@ import type {
     BibtexEntry,
     BibtexTypeTemplate,
 } from '@/lib/bibtex-validator';
-import type { BreadcrumbItem } from '@/types';
-
-const breadcrumbs: BreadcrumbItem[] = [
-    {
-        title: 'Редактор BibLaTeX',
-        href: '/',
-    },
-];
-
 type PageProps = {
     flash?: {
         success?: string;
@@ -164,6 +171,12 @@ export default function BibEditorPage({
 }: BibEditorProps) {
     const page = usePage<PageProps>();
     const flash = page.props.flash;
+    const saveFormId = useId();
+    const [createMode, setCreateMode] = useState(!analysis?.raw_content);
+    const [selectedRecordIndex, setSelectedRecordIndex] = useState<
+        number | null
+    >(null);
+    const [recordStatus, setRecordStatus] = useState('');
     const [liveAnalysis, setLiveAnalysis] = useState<BibtexAnalysis>(
         () => analysis ?? analyzeBibtex('', bibtexTypes),
     );
@@ -276,6 +289,7 @@ export default function BibEditorPage({
     };
 
     const setEditorData = updateForm.setData;
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const lineNumbersRef = useRef<HTMLDivElement | null>(null);
     const contentViewerRef = useRef<HTMLPreElement | null>(null);
@@ -402,7 +416,7 @@ export default function BibEditorPage({
         analyzeText(nextValue);
     };
 
-    const syncScroll = () => {
+    const syncScroll = useCallback(() => {
         if (
             !textareaRef.current ||
             !lineNumbersRef.current ||
@@ -414,7 +428,7 @@ export default function BibEditorPage({
         lineNumbersRef.current.scrollTop = textareaRef.current.scrollTop;
         contentViewerRef.current.scrollTop = textareaRef.current.scrollTop;
         contentViewerRef.current.scrollLeft = textareaRef.current.scrollLeft;
-    };
+    }, []);
 
     const analyzeText = (value: string) => {
         runLocalAnalysis(value);
@@ -431,7 +445,71 @@ export default function BibEditorPage({
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
-    const lines = updateForm.data.bib_content.split('\n');
+    const lines = updateForm.data.bib_content.split(/\r\n|\r|\n/);
+    const source = updateForm.data.bib_content;
+    const records = useMemo(() => parseBibtexRecords(source), [source]);
+    const showEntryForm = createMode && records !== null;
+    const selectedRecord =
+        selectedRecordIndex === null
+            ? undefined
+            : records?.[selectedRecordIndex];
+
+    useEffect(() => {
+        if (records === null) {
+            setCreateMode(false);
+        }
+    }, [records]);
+
+    const saveRecord = (draft: BibtexRecordDraft) => {
+        if (!records) {
+            return 'Не удалось разобрать структуру BibTeX.';
+        }
+        if (
+            draft.key !== selectedRecord?.key &&
+            records.some(({ key }) => key === draft.key)
+        ) {
+            return 'Запись с таким ключом уже есть в файле.';
+        }
+
+        const nextSource = writeBibtexRecord(source, selectedRecord, draft);
+        const nextRecords =
+            nextSource === null ? null : parseBibtexRecords(nextSource);
+        const index =
+            selectedRecord && selectedRecordIndex !== null
+                ? selectedRecordIndex
+                : records.length;
+        if (
+            nextSource === null ||
+            !nextRecords ||
+            nextRecords.length !== records.length + (selectedRecord ? 0 : 1) ||
+            nextRecords[index]?.key !== draft.key ||
+            nextRecords[index]?.type !== draft.type
+        ) {
+            return 'Не удалось собрать запись BibTeX. Проверьте фигурные скобки и значения полей.';
+        }
+
+        updateForm.setData('bib_content', nextSource);
+        runLocalAnalysis(nextSource);
+        setSelectedRecordIndex(index);
+        setRecordStatus(selectedRecord ? '' : 'Запись добавлена.');
+    };
+
+    const deleteRecord = () => {
+        if (!records || !selectedRecord || selectedRecordIndex === null) return;
+
+        const nextSource =
+            source.slice(0, selectedRecord.start) +
+            source.slice(selectedRecord.end);
+        updateForm.setData('bib_content', nextSource);
+        runLocalAnalysis(nextSource);
+        setSelectedRecordIndex(
+            records.length > 1
+                ? Math.min(selectedRecordIndex, records.length - 2)
+                : null,
+        );
+        setRecordStatus(`Запись «${selectedRecord.key}» удалена.`);
+    };
+
     const highlightedLines = lines.map((line, index) => {
         const lineErrors = errorsByLine[index + 1] ?? [];
         if (!lineErrors.length) {
@@ -460,80 +538,95 @@ export default function BibEditorPage({
     });
 
     return (
-        <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Редактор BibLaTeX" />
+        <AppLayout
+            editorActions={{
+                onUpload: () => fileInputRef.current?.click(),
+                onNewCheck: () => router.get('/'),
+            }}
+        >
+            <Head title="Редактор BibTeX" />
+            <input
+                ref={fileInputRef}
+                type="file"
+                accept=".bib"
+                hidden
+                onChange={(event) => {
+                    const input = event.target;
+                    const file = input.files?.[0];
+                    if (!file) {
+                        return;
+                    }
 
-            <div className="flex min-h-[calc(100svh-4rem)] flex-col gap-6 p-4 md:p-6">
-                <section className="rounded-3xl border border-border bg-card p-4 shadow-sm">
-                    <div className="flex flex-col gap-4">
-                        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center">
-                            <label className="inline-flex w-full flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-background px-6 py-3 text-sm font-medium text-foreground transition hover:bg-accent">
-                                <Upload className="h-4 w-4" />
-                                <span>Загрузить файл</span>
-                                <input
-                                    type="file"
-                                    className="hidden"
-                                    onChange={(event) => {
-                                        const input = event.target;
-                                        const file = event.target.files?.[0];
-                                        if (!file) {
-                                            return;
-                                        }
+                    uploadForm.clearErrors();
+                    uploadForm.setData('bib_file', file);
+                    const reader = new FileReader();
 
-                                        uploadForm.clearErrors();
-                                        uploadForm.setData('bib_file', file);
-                                        const reader = new FileReader();
+                    reader.onload = () => {
+                        const content =
+                            typeof reader.result === 'string'
+                                ? reader.result
+                                : '';
 
-                                        reader.onload = () => {
-                                            const content =
-                                                typeof reader.result ===
-                                                'string'
-                                                    ? reader.result
-                                                    : '';
+                        updateForm.setData({
+                            bib_content: content,
+                            original_filename: file.name,
+                        });
+                        originalContentRef.current = content;
+                        setSelectedRecordIndex(null);
+                        setCreateMode(parseBibtexRecords(content) !== null);
+                        setRecordStatus('');
+                        setCorrectionHistoryId(undefined);
+                        setExternalRun(null);
+                        runLocalAnalysis(content);
+                        input.value = '';
+                    };
 
-                                            updateForm.setData({
-                                                bib_content: content,
-                                                original_filename: file.name,
-                                            });
-                                            originalContentRef.current =
-                                                content;
-                                            setCorrectionHistoryId(undefined);
-                                            setExternalRun(null);
-                                            runLocalAnalysis(content);
-                                            input.value = '';
-                                        };
+                    reader.onerror = () => {
+                        uploadForm.setError(
+                            'bib_file',
+                            'Не удалось прочитать файл.',
+                        );
+                        input.value = '';
+                    };
 
-                                        reader.onerror = () => {
-                                            uploadForm.setError(
-                                                'bib_file',
-                                                'Не удалось прочитать файл.',
-                                            );
-                                            input.value = '';
-                                        };
+                    reader.readAsText(file);
+                }}
+            />
 
-                                        reader.readAsText(file);
-                                    }}
-                                />
-                            </label>
-
-                            {uploadForm.errors.bib_file && (
-                                <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-                                    {uploadForm.errors.bib_file}
-                                </div>
-                            )}
-
-                            <button
-                                type="button"
-                                onClick={() => router.get('/')}
-                                className="inline-flex w-full flex-1 cursor-pointer items-center justify-center rounded-2xl bg-foreground px-6 py-3 text-sm font-semibold text-background transition hover:opacity-90"
-                            >
-                                Новая проверка
-                            </button>
+            <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-7 lg:py-9">
+                <div className="flex flex-col gap-5">
+                    <SidebarTrigger
+                        variant="outline"
+                        className="size-9 self-start md:hidden"
+                    />
+                    <div className="flex flex-wrap items-end justify-between gap-5">
+                        <div>
+                            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+                                Библиография
+                            </h1>
+                            <p className="mt-2 text-sm text-muted-foreground">
+                                {checkHistory
+                                    ? 'Сохранённая проверка'
+                                    : 'Создание, редактирование и проверка файлов BibTeX'}
+                            </p>
                         </div>
+                        <Button
+                            variant="outline"
+                            onClick={() => fileInputRef.current?.click()}
+                        >
+                            <Upload />
+                            Загрузить .bib
+                        </Button>
                     </div>
-                </section>
+                    {uploadForm.errors.bib_file && (
+                        <div
+                            role="alert"
+                            className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+                        >
+                            {uploadForm.errors.bib_file}
+                        </div>
+                    )}
 
-                <div className="flex flex-col gap-6">
                     {flash?.success && (
                         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                             {flash.success}
@@ -551,84 +644,35 @@ export default function BibEditorPage({
                             {externalError}
                         </p>
                     )}
-                    {checkHistory && (
-                        <section className="rounded-3xl border border-sky-200 bg-sky-50 p-4 shadow-sm">
-                            <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                                <div>
-                                    <div className="text-sm font-semibold text-sky-900">
-                                        Просмотр сохранённой проверки
-                                    </div>
-                                    <div className="mt-1 text-sm text-sky-800">
-                                        Файл: {checkHistory.filename}
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                    )}
+                    <section aria-label="Рабочая область BibTeX">
+                        <form
+                            id={saveFormId}
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                if (analysis) {
+                                    updateForm.post('/update-bib');
+                                    return;
+                                }
 
-                    {hasEditorContent && !correctionHistoryId && (
-                        <div className="flex flex-wrap gap-2">
-                            <button
-                                type="button"
-                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
-                                onClick={() =>
-                                    downloadText(
-                                        originalContentRef.current ||
-                                            updateForm.data.bib_content,
-                                        'original',
-                                    )
-                                }
-                            >
-                                Скачать исходный текст .bib
-                            </button>
-                            <button
-                                type="button"
-                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
-                                onClick={() =>
-                                    downloadText(
-                                        updateForm.data.bib_content,
-                                        'edited',
-                                    )
-                                }
-                            >
-                                Скачать текст редактора .bib
-                            </button>
-                        </div>
-                    )}
-                    {correctionHistoryId && (
-                        <BibCorrections
-                            key={correctionHistoryId}
-                            historyId={correctionHistoryId}
-                            refreshKey={`${externalRun?.status}:${externalRun?.finished_entries}`}
-                            onUseEdited={(text) => {
-                                updateForm.setData('bib_content', text);
-                                runLocalAnalysis(text);
+                                updateForm.post('/create-bib');
                             }}
                         />
-                    )}
-
-                    <section className="rounded-3xl border border-border bg-card p-4 shadow-sm">
-                        <div className="grid gap-6 xl:grid-cols-[1.45fr_0.85fr]">
-                            <form
-                                className="min-w-0"
-                                onSubmit={(event) => {
-                                    event.preventDefault();
-                                    if (analysis) {
-                                        updateForm.post('/update-bib');
-                                        return;
-                                    }
-
-                                    updateForm.post('/create-bib');
-                                }}
-                            >
-                                <div className="rounded-3xl border border-border bg-background">
+                        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
+                            <div className="min-w-0">
+                                <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
                                     <div className="border-b border-border px-4 py-4">
                                         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                                            <div>
-                                                <div className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                                                    Название файла
-                                                </div>
+                                            <div className="min-w-0 flex-1">
+                                                <label
+                                                    htmlFor="bib-filename"
+                                                    className="flex items-center gap-2 text-sm font-medium"
+                                                >
+                                                    <FileText className="size-4 text-primary" />
+                                                    Имя файла
+                                                </label>
                                                 <input
+                                                    id="bib-filename"
+                                                    form={saveFormId}
                                                     value={
                                                         updateForm.data
                                                             .original_filename
@@ -639,7 +683,7 @@ export default function BibEditorPage({
                                                             event.target.value,
                                                         )
                                                     }
-                                                    className="mt-2 w-full max-w-sm rounded-xl border border-input bg-card px-3 py-2 text-sm font-medium text-foreground transition outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
+                                                    className="mt-2 w-full max-w-sm rounded-md border border-input bg-background px-3 py-2 text-sm font-medium text-foreground transition outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
                                                     placeholder="created_file.bib"
                                                 />
                                                 {updateForm.errors
@@ -652,23 +696,134 @@ export default function BibEditorPage({
                                                     </div>
                                                 )}
                                             </div>
-                                            <div className="flex flex-wrap gap-2 text-xs">
-                                                <span className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 font-medium text-rose-700">
-                                                    Ошибки: {errorTotal}
-                                                </span>
-                                                <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 font-medium text-amber-700">
-                                                    Предупреждения:{' '}
-                                                    {warningTotal}
-                                                </span>
-                                            </div>
+                                            <Button
+                                                type="submit"
+                                                form={saveFormId}
+                                                disabled={
+                                                    updateForm.processing ||
+                                                    !hasEditorContent
+                                                }
+                                            >
+                                                <Save />
+                                                {updateForm.processing
+                                                    ? 'Сохранение…'
+                                                    : analysis
+                                                      ? 'Сохранить изменения'
+                                                      : 'Создать и проверить'}
+                                            </Button>
                                         </div>
                                     </div>
 
-                                    <div className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
-                                        BibTeX · {lines.length} lines
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2">
+                                        <div
+                                            role="group"
+                                            aria-label="Режим редактора"
+                                            className="flex flex-wrap gap-1"
+                                        >
+                                            <Button
+                                                size="sm"
+                                                variant={
+                                                    showEntryForm
+                                                        ? 'secondary'
+                                                        : 'ghost'
+                                                }
+                                                aria-pressed={showEntryForm}
+                                                disabled={records === null}
+                                                onClick={() => {
+                                                    setCreateMode(true);
+                                                    setTypeTrigger(null);
+                                                }}
+                                            >
+                                                <BookOpen />
+                                                Записи
+                                                {records
+                                                    ? ` (${records.length})`
+                                                    : ''}
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant={
+                                                    !showEntryForm
+                                                        ? 'secondary'
+                                                        : 'ghost'
+                                                }
+                                                aria-pressed={!showEntryForm}
+                                                onClick={() =>
+                                                    setCreateMode(false)
+                                                }
+                                            >
+                                                <Code2 />
+                                                Код BibTeX
+                                            </Button>
+                                        </div>
+                                        {!showEntryForm && (
+                                            <span className="text-xs text-muted-foreground">
+                                                Строк: {lines.length}
+                                            </span>
+                                        )}
                                     </div>
 
-                                    <div className="flex min-h-[520px] overflow-hidden">
+                                    {records === null && (
+                                        <p
+                                            role="status"
+                                            className="border-b border-border bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                                        >
+                                            Не удалось разобрать синтаксис
+                                            BibTeX. Исправьте структуру записей
+                                            в текстовом редакторе, чтобы открыть
+                                            форму.
+                                        </p>
+                                    )}
+
+                                    <div
+                                        className={
+                                            showEntryForm
+                                                ? 'grid min-w-0 min-[1500px]:grid-cols-[190px_minmax(0,1fr)]'
+                                                : 'hidden'
+                                        }
+                                    >
+                                        <BibEntryCards
+                                            records={records ?? []}
+                                            selected={
+                                                selectedRecord
+                                                    ? selectedRecordIndex
+                                                    : null
+                                            }
+                                            onSelect={(index) => {
+                                                setSelectedRecordIndex(index);
+                                                setRecordStatus('');
+                                            }}
+                                        />
+                                        <div className="min-w-0">
+                                            <BibEntryForm
+                                                bibtexTypes={bibtexTypes}
+                                                record={selectedRecord}
+                                                draftId={
+                                                    selectedRecord
+                                                        ? `${selectedRecordIndex}:${source.slice(selectedRecord.start, selectedRecord.end)}`
+                                                        : 'new'
+                                                }
+                                                onSave={saveRecord}
+                                                onDelete={deleteRecord}
+                                            />
+                                            {recordStatus && (
+                                                <p
+                                                    role="status"
+                                                    className="px-4 pb-4 text-sm text-muted-foreground"
+                                                >
+                                                    {recordStatus}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    <div
+                                        className={
+                                            showEntryForm
+                                                ? 'hidden'
+                                                : 'flex min-h-[520px] overflow-hidden'
+                                        }
+                                    >
                                         <div
                                             ref={lineNumbersRef}
                                             className="w-14 overflow-hidden border-r border-border bg-muted/30 py-4 text-right font-mono text-sm text-muted-foreground"
@@ -894,41 +1049,56 @@ export default function BibEditorPage({
                                         </div>
                                     </div>
                                 </div>
-
-                                <div className="mt-4 flex flex-wrap gap-3">
-                                    <button
-                                        type="submit"
-                                        disabled={
-                                            updateForm.processing ||
-                                            !hasEditorContent
-                                        }
-                                        className="inline-flex items-center justify-center gap-2 rounded-2xl bg-foreground px-5 py-3 text-sm font-semibold text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
-                                    >
-                                        <Save className="h-4 w-4" />
-                                        Сохранить проверку
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={
-                                            externalProcessing ||
-                                            runActive ||
-                                            !externalCheckAvailable ||
-                                            !hasEditorContent
-                                        }
-                                        onClick={() =>
-                                            void startExternalCheck()
-                                        }
-                                        className="inline-flex items-center justify-center gap-2 rounded-2xl border border-border bg-background px-5 py-3 text-sm font-semibold text-foreground transition hover:bg-accent disabled:cursor-not-allowed disabled:opacity-70"
-                                    >
-                                        <DatabaseZap className="h-4 w-4" />
-                                        {externalProcessing || runActive
-                                            ? 'Проверяем внешние базы...'
-                                            : 'Проверить во внешних базах'}
-                                    </button>
-                                </div>
-                            </form>
+                            </div>
 
                             <div className="space-y-4">
+                                <section className="rounded-xl border bg-card p-5 shadow-xs">
+                                    <h2 className="font-semibold">
+                                        Проверка файла
+                                    </h2>
+                                    <div className="mt-3 grid grid-cols-2 gap-3">
+                                        <div className="rounded-lg bg-rose-50 p-3 text-rose-800 dark:bg-rose-950 dark:text-rose-200">
+                                            <div className="text-xl font-semibold tabular-nums">
+                                                {errorTotal}
+                                            </div>
+                                            <div className="text-xs">
+                                                Ошибки
+                                            </div>
+                                        </div>
+                                        <div className="rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                                            <div className="text-xl font-semibold tabular-nums">
+                                                {warningTotal}
+                                            </div>
+                                            <div className="text-xs">
+                                                Предупреждения
+                                            </div>
+                                        </div>
+                                    </div>
+                                    {hasEditorContent ? (
+                                        <Button
+                                            variant="outline"
+                                            className="mt-4 w-full"
+                                            disabled={
+                                                externalProcessing ||
+                                                runActive ||
+                                                !externalCheckAvailable
+                                            }
+                                            onClick={() =>
+                                                void startExternalCheck()
+                                            }
+                                        >
+                                            <DatabaseZap />
+                                            {externalProcessing || runActive
+                                                ? 'Идёт проверка…'
+                                                : 'Проверить во внешних базах'}
+                                        </Button>
+                                    ) : (
+                                        <p className="mt-4 text-sm text-muted-foreground">
+                                            Добавьте запись или загрузите файл,
+                                            чтобы увидеть результаты проверки.
+                                        </p>
+                                    )}
+                                </section>
                                 {hasEditorContent ? (
                                     <>
                                         <section
@@ -1079,14 +1249,52 @@ export default function BibEditorPage({
                                             </div>
                                         </section>
                                     </>
-                                ) : (
-                                    <section className="flex min-h-[300px] items-center justify-center rounded-2xl border border-dashed border-border bg-card p-8 text-center text-muted-foreground">
-                                        Ожидание файла для анализа...
-                                    </section>
-                                )}
+                                ) : null}
                             </div>
                         </div>
                     </section>
+                    {hasEditorContent && !correctionHistoryId && (
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
+                                onClick={() =>
+                                    downloadText(
+                                        originalContentRef.current ||
+                                            updateForm.data.bib_content,
+                                        'original',
+                                    )
+                                }
+                            >
+                                Скачать исходный текст .bib
+                            </button>
+                            <button
+                                type="button"
+                                className="rounded-xl border px-4 py-2 text-sm hover:bg-accent"
+                                onClick={() =>
+                                    downloadText(
+                                        updateForm.data.bib_content,
+                                        'edited',
+                                    )
+                                }
+                            >
+                                Скачать текст редактора .bib
+                            </button>
+                        </div>
+                    )}
+                    {correctionHistoryId && (
+                        <BibCorrections
+                            key={correctionHistoryId}
+                            historyId={correctionHistoryId}
+                            refreshKey={`${externalRun?.status}:${externalRun?.finished_entries}`}
+                            onUseEdited={(text) => {
+                                setSelectedRecordIndex(null);
+                                setRecordStatus('');
+                                updateForm.setData('bib_content', text);
+                                runLocalAnalysis(text);
+                            }}
+                        />
+                    )}
                 </div>
             </div>
         </AppLayout>

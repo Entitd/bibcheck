@@ -8,7 +8,7 @@ type Props = {
 };
 
 export function AppShell({ children, variant = 'header' }: Props) {
-    const isOpen = usePage().props.sidebarOpen;
+    const isOpen = usePage().props.sidebarOpen === true;
 
     if (variant === 'header') {
         return (

@@ -13,10 +13,7 @@ export default function GuestLogin() {
 
             <div className="space-y-4">
                 <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-                    <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                        Быстрый старт
-                    </div>
-                    <div className="mt-2 text-lg font-semibold text-foreground">
+                    <div className="text-lg font-semibold text-foreground">
                         Войти как гость
                     </div>
                     <p className="mt-2 text-sm text-muted-foreground">
@@ -33,7 +30,7 @@ export default function GuestLogin() {
                         <button
                             type="submit"
                             disabled={form.processing}
-                            className="inline-flex w-full items-center justify-center rounded-xl bg-foreground px-4 py-3 text-sm font-semibold text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
+                            className="inline-flex w-full items-center justify-center rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
                         >
                             Продолжить как гость
                         </button>

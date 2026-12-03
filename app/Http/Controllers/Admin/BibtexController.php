@@ -33,12 +33,30 @@ class BibtexController extends Controller
         return back()->with('success', 'Тип записи удален.');
     }
 
+    public function update(Request $request, BibtexTypeEntry $type)
+    {
+        $validated = $request->validate([
+            'field_ids' => ['present', 'array'],
+            'field_ids.*' => ['integer', 'distinct', 'exists:bibtex_fields,id'],
+        ]);
+
+        \DB::transaction(fn () => $type->fields()->sync($validated['field_ids']));
+
+        return back()->with('success', "Поля типа '{$type->name_type_entry}' обновлены.");
+    }
+
     public function store(Request $request)
     {
+        $request->merge([
+            'name_type_entry' => is_string($request->input('name_type_entry'))
+                ? strtolower($request->input('name_type_entry'))
+                : $request->input('name_type_entry'),
+        ]);
+
         // 1. Валидация
         // Мы ожидаем название типа и массив ID полей, которые к нему относятся
         $validated = $request->validate([
-            'name_type_entry' => 'required|string|max:255|unique:bibtex_type_entries,name_type_entry',
+            'name_type_entry' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9_-]+$/i', 'not_in:comment,preamble,string', 'unique:bibtex_type_entries,name_type_entry'],
             'field_ids' => 'required|array', // Массив ID из таблицы bibtex_fields
             'field_ids.*' => 'exists:bibtex_fields,id',
         ]);

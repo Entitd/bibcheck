@@ -1,6 +1,9 @@
 <?php
 
+use App\Models\BibtexField;
+use App\Models\BibtexTypeEntry;
 use App\Models\CourseRequirement;
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
 
 function validArticleBib(): string
@@ -42,6 +45,35 @@ test('it validates that either text or file is provided', function () {
             'message',
             'errors',
         ]);
+});
+
+test('gost checks use the required fields saved by an administrator', function () {
+    $type = BibtexTypeEntry::create(['name_type_entry' => 'book']);
+    $field = BibtexField::create(['name_field' => 'isbn']);
+    $user = User::factory()->create();
+
+    $this->actingAs($user)->put(route('admin.bibtex.update', $type), [
+        'field_ids' => [$field->id],
+    ])->assertForbidden();
+
+    $admin = User::factory()->create(['role' => 'admin']);
+    $this->actingAs($admin)->put(route('admin.bibtex.update', $type), [
+        'field_ids' => [$field->id],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $this->postJson('/api/bib/check-gost', [
+        'text' => "@book{example,\n  langid = {russian}\n}",
+    ])->assertOk()
+        ->assertJsonCount(1, 'data.errors')
+        ->assertJsonPath('data.errors.0.message', "У '@book' отсутствует обязательное поле 'isbn'.");
+
+    $this->actingAs($admin)->put(route('admin.bibtex.update', $type), [
+        'field_ids' => [],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $this->postJson('/api/bib/check-gost', [
+        'text' => "@book{example,\n  langid = {russian}\n}",
+    ])->assertOk()->assertJsonCount(0, 'data.errors');
 });
 
 test('it checks bibtex content against department requirements', function () {

@@ -7,8 +7,7 @@ use App\Models\CourseRequirement;
 class GostValidator
 {
     /**
-     * Справочник типов записей BibTeX и их обязательных полей.
-     * В будущем планируется перенос в БД для гибкой настройки.
+     * Стандартные обязательные поля для типов без настроек администратора.
      */
     private const BIBTEX_DB_TYPES = [
         'article' => ["author", "title", "journal", "year", "pages", "volume", "number"],
@@ -67,7 +66,7 @@ class GostValidator
     /**
      * Валидирует одну записи (DTO) на соответствие ГОСТ
      */
-    public function validate($entry): array
+    public function validate($entry, array $configuredFields = []): array
     {
         if (!$entry instanceof \App\DTO\BibEntryDTO) {
             return [['severity' => 'error', 'message' => 'Неверный тип записи для валидации.']];
@@ -78,9 +77,9 @@ class GostValidator
         $fields = $entry->fields;
         $headerLine = $entry->startLine;
 
-        $rules = self::BIBTEX_DB_TYPES[$type] ?? null;
+        $rules = $configuredFields[$type] ?? self::requiredFieldsFor($type);
 
-        if (!$rules) {
+        if ($rules === null) {
             $errors[] = [
                 'severity' => 'warning',
                 'message' => "Неизвестный тип записи '@$type'.",

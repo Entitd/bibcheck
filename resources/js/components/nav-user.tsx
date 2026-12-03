@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/sidebar';
 import { UserInfo } from '@/components/user-info';
 import { UserMenuContent } from '@/components/user-menu-content';
-import { useIsMobile } from '@/hooks/use-mobile';
 import type { User } from '@/types';
 
 type GuestSession = {
@@ -47,10 +46,9 @@ function formatGuestTime(totalSeconds: number) {
     return 'меньше минуты';
 }
 
-export function NavUser() {
+export function NavUser({ onOpenHelp }: { onOpenHelp?: () => void }) {
     const { auth, guestSession } = usePage<PageProps>().props;
-    const { state } = useSidebar();
-    const isMobile = useIsMobile();
+    const { isMobile, setPreviewHeld, setOpenMobile } = useSidebar();
     const [remainingSeconds, setRemainingSeconds] = useState(
         guestSession?.remaining_seconds ?? 0,
     );
@@ -79,7 +77,13 @@ export function NavUser() {
     return (
         <SidebarMenu>
             <SidebarMenuItem>
-                <DropdownMenu>
+                <DropdownMenu
+                    modal={isMobile}
+                    onOpenChange={(menuOpen) => {
+                        // The portal sits outside the sidebar's hover area.
+                        setPreviewHeld(menuOpen && !isMobile);
+                    }}
+                >
                     <DropdownMenuTrigger asChild>
                         <SidebarMenuButton
                             size="lg"
@@ -94,18 +98,19 @@ export function NavUser() {
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
-                        className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+                        className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg md:data-[state=closed]:animate-none md:data-[state=open]:animate-none"
                         align="end"
-                        side={
-                            isMobile
-                                ? 'bottom'
-                                : state === 'collapsed'
-                                  ? 'left'
-                                  : 'bottom'
-                        }
+                        side={isMobile ? 'bottom' : 'right'}
                     >
                         <UserMenuContent
                             user={auth.user}
+                            onOpenHelp={
+                                onOpenHelp &&
+                                (() => {
+                                    setOpenMobile(false);
+                                    onOpenHelp();
+                                })
+                            }
                             guestSessionDescription={guestSessionDescription}
                         />
                     </DropdownMenuContent>

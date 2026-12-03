@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DTO\BibEntryDTO;
+use App\Models\BibtexTypeEntry;
 use App\Models\CourseRequirement;
 use App\Services\Bibtex\GostValidator;
 use App\Services\Bibtex\Parser;
@@ -24,10 +25,20 @@ class BibtexService
         $this->assertUniqueKeys($data['entries']);
         $results = [];
         $errors = $data['error'] ?? [];
+        $configuredFields = $data['entries'] === [] ? [] : BibtexTypeEntry::query()
+            ->whereIn('name_type_entry', array_unique(array_column($data['entries'], 'type')))
+            ->with('fields')
+            ->get()
+            ->mapWithKeys(fn (BibtexTypeEntry $type) => [
+                strtolower($type->name_type_entry) => $type->fields
+                    ->pluck('name_field')
+                    ->map(fn (string $name) => strtolower(trim($name)))
+                    ->all(),
+            ])->all();
 
         /** @var BibEntryDTO $entry */
         foreach ($data['entries'] as $entry) {
-            $gostErrors = $this->gost->validate($entry);
+            $gostErrors = $this->gost->validate($entry, $configuredFields);
             $errors = array_merge($errors, $gostErrors);
 
             $results[$entry->key] = [

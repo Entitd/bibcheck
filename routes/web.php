@@ -151,6 +151,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     // Управление типами (BibtexController)
     Route::get('/bibtex', [BibtexController::class, 'index'])->name('bibtex.index');
     Route::post('/bibtex', [BibtexController::class, 'store'])->name('bibtex.store');
+    Route::put('/bibtex/{type}', [BibtexController::class, 'update'])->name('bibtex.update');
     Route::delete('/bibtex/{type}', [BibtexController::class, 'destroy'])->name('bibtex.destroy');
 
     // Управление полями (BibtexFieldController)

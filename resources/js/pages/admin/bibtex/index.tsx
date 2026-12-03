@@ -1,6 +1,7 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import AppLayout from '@/layouts/app-layout';
+import { useRef, useState } from 'react';
 import InputError from '@/components/input-error';
+import AppLayout from '@/layouts/app-layout';
 import type { BreadcrumbItem } from '@/types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -32,6 +33,8 @@ type Props = {
 };
 
 export default function BibtexIndex({ types, fields, allFields }: Props) {
+    const [editingType, setEditingType] = useState<EntryType | null>(null);
+    const typeFormRef = useRef<HTMLFormElement>(null);
     const typeForm = useForm<{
         name_type_entry: string;
         field_ids: number[];
@@ -70,18 +73,32 @@ export default function BibtexIndex({ types, fields, allFields }: Props) {
                 <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
                     <div className="space-y-6">
                         <section className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-                            <h2 className="text-lg font-semibold text-foreground">Создать новый тип</h2>
+                            <h2 className="text-lg font-semibold text-foreground">
+                                {editingType ? `Поля типа @${editingType.name_type_entry}` : 'Создать новый тип'}
+                            </h2>
                             <form
+                                ref={typeFormRef}
                                 className="mt-4 space-y-4"
                                 onSubmit={(event) => {
                                     event.preventDefault();
+                                    if (editingType) {
+                                        typeForm.put(`/admin/bibtex/${editingType.id}`, {
+                                            preserveScroll: true,
+                                            onSuccess: () => {
+                                                setEditingType(null);
+                                                typeForm.reset();
+                                            },
+                                        });
+                                        return;
+                                    }
+
                                     typeForm.post('/admin/bibtex', {
                                         preserveScroll: true,
                                         onSuccess: () => typeForm.reset(),
                                     });
                                 }}
                             >
-                                <div>
+                                <div hidden={editingType !== null}>
                                     <label
                                         htmlFor="name_type_entry"
                                         className="mb-2 block text-sm font-medium text-foreground"
@@ -127,8 +144,20 @@ export default function BibtexIndex({ types, fields, allFields }: Props) {
                                     disabled={typeForm.processing}
                                     className="inline-flex w-full items-center justify-center rounded-xl bg-foreground px-4 py-2 text-sm font-semibold text-background transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
                                 >
-                                    Создать тип
+                                    {editingType ? 'Сохранить поля' : 'Создать тип'}
                                 </button>
+                                {editingType && (
+                                    <button
+                                        type="button"
+                                        className="text-sm text-muted-foreground hover:text-foreground"
+                                        onClick={() => {
+                                            setEditingType(null);
+                                            typeForm.resetAndClearErrors();
+                                        }}
+                                    >
+                                        Отменить редактирование
+                                    </button>
+                                )}
                             </form>
                         </section>
 
@@ -212,8 +241,27 @@ export default function BibtexIndex({ types, fields, allFields }: Props) {
 
                                     <button
                                         type="button"
+                                        disabled={typeForm.processing}
+                                        onClick={() => {
+                                            setEditingType(type);
+                                            typeForm.clearErrors();
+                                            typeForm.setData({
+                                                name_type_entry: type.name_type_entry,
+                                                field_ids: type.fields.map(({ id }) => id),
+                                            });
+                                            typeFormRef.current?.scrollIntoView({ block: 'center' });
+                                            typeFormRef.current
+                                                ?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+                                                ?.focus({ preventScroll: true });
+                                        }}
+                                        className="mt-5 self-start text-sm font-semibold text-foreground hover:underline"
+                                    >
+                                        Изменить поля
+                                    </button>
+                                    <button
+                                        type="button"
                                         onClick={() => router.delete(`/admin/bibtex/${type.id}`)}
-                                        className="mt-5 self-start text-sm font-semibold text-rose-600 transition hover:text-rose-700"
+                                        className="mt-2 self-start text-sm font-semibold text-rose-600 transition hover:text-rose-700"
                                     >
                                         Удалить тип
                                     </button>

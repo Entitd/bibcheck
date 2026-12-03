@@ -1,3 +1,4 @@
+import AppLogo from '@/components/app-logo';
 import AppearanceToggleTab from '@/components/appearance-tabs';
 import type { AuthLayoutProps } from '@/types';
 
@@ -11,6 +12,7 @@ export default function AuthSimpleLayout({
             <div className="w-full max-w-sm">
                 <div className="flex flex-col gap-8">
                     <div className="flex flex-col items-center gap-4">
+                        <AppLogo />
                         <AppearanceToggleTab variant="auth" />
 
                         <div className="space-y-2 text-center">

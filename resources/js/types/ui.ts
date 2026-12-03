@@ -4,6 +4,11 @@ import type { BreadcrumbItem } from '@/types/navigation';
 export type AppLayoutProps = {
     children: ReactNode;
     breadcrumbs?: BreadcrumbItem[];
+    headerActions?: ReactNode;
+    editorActions?: {
+        onUpload: () => void;
+        onNewCheck: () => void;
+    };
 };
 
 export type AuthLayoutProps = {

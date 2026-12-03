@@ -1,5 +1,12 @@
 import { Link, router } from '@inertiajs/react';
-import { LogIn, LogOut, RefreshCw, Settings, UserPlus } from 'lucide-react';
+import {
+    CircleHelp,
+    LogIn,
+    LogOut,
+    RefreshCw,
+    Settings,
+    UserPlus,
+} from 'lucide-react';
 import AppearanceToggleTab from '@/components/appearance-tabs';
 import {
     DropdownMenuGroup,
@@ -15,9 +22,14 @@ import type { User } from '@/types';
 type Props = {
     user: User;
     guestSessionDescription?: string | null;
+    onOpenHelp?: () => void;
 };
 
-export function UserMenuContent({ user, guestSessionDescription }: Props) {
+export function UserMenuContent({
+    user,
+    guestSessionDescription,
+    onOpenHelp,
+}: Props) {
     const cleanup = useMobileNavigation();
 
     const handleLogout = () => {
@@ -90,6 +102,15 @@ export function UserMenuContent({ user, guestSessionDescription }: Props) {
                         Настройки
                     </Link>
                 </DropdownMenuItem>
+                {onOpenHelp && (
+                    <DropdownMenuItem
+                        className="cursor-pointer"
+                        onSelect={onOpenHelp}
+                    >
+                        <CircleHelp className="mr-2" />
+                        Справка
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
